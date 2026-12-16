@@ -204,6 +204,12 @@ async fn wrong_token_is_401_and_bad_body_is_400() {
     assert_eq!(post_checkin(&s, TOKEN, "not json").await.0, 400);
     let long_time = format!(r#"{{"event":"arrive","device_time":"{}"}}"#, "x".repeat(65));
     assert_eq!(post_checkin(&s, TOKEN, &long_time).await.0, 400);
+    assert_eq!(
+        post_checkin(&s, TOKEN, r#"{"event":"arrive","x":1}"#)
+            .await
+            .0,
+        400
+    );
     let huge = format!(r#"{{"event":"arrive","pad":"{}"}}"#, "x".repeat(2000));
     assert_eq!(post_checkin(&s, TOKEN, &huge).await.0, 413);
     assert_eq!(count(&s.db, "checkin_events").await, 0);

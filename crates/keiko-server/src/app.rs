@@ -90,9 +90,10 @@ pub const MAX_BODY_BYTES: usize = 1024;
 /// Longer `device_time` values get `400`.
 pub const MAX_DEVICE_TIME_CHARS: usize = 64;
 
-/// Unknown fields are accepted and ignored, so Shortcut edits don't break check-ins.
-/// No containers or polymorphic types: size is bounded by `MAX_BODY_BYTES`.
+/// Unknown fields are rejected. No containers or polymorphic types;
+/// size is bounded by `MAX_BODY_BYTES`.
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct CheckinBody {
     event: Event,
     device_time: Option<String>,
