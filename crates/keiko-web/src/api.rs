@@ -1,6 +1,7 @@
 //! JSON calls to keiko-server. Same origin, so the session cookie goes along.
 
 use gloo_net::http::Request;
+use keiko_core::Catalog;
 use keiko_core::sync::{SyncRequest, SyncResponse, Table};
 use serde::Deserialize;
 
@@ -13,6 +14,19 @@ pub async fn signed_in() -> Result<bool, String> {
     match resp.status() {
         200 => Ok(true),
         401 => Ok(false),
+        s => Err(format!("HTTP {s}")),
+    }
+}
+
+/// `GET /api/requirements`.
+pub async fn requirements() -> Result<Catalog, String> {
+    let resp = Request::get("/api/requirements")
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    match resp.status() {
+        200 => resp.json().await.map_err(|e| e.to_string()),
+        401 => Err("signed out".into()),
         s => Err(format!("HTTP {s}")),
     }
 }

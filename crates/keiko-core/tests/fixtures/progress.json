@@ -1,0 +1,43 @@
+{
+  "about": "Rows and requirements for one rank-progress case. keiko-core computes it from the rows; keiko-server syncs the rows and serves /api/progress. Both must give `expected`. `requirements` is the subset of the seed that applies.",
+  "today": "2026-06-01",
+  "changes": [
+    {"table": "ranks", "row": {"id": "019b2a3c-0000-7000-8000-000000000001", "rank": "shodan", "awarded_on": "2022-03-01", "org_id": "aikikai-hombu", "registered_on": null, "notes": null, "days_before_app": 0, "updated_at": "2026-01-01T00:00:00.000Z", "deleted": false}},
+    {"table": "ranks", "row": {"id": "019b2a3c-0000-7000-8000-000000000002", "rank": "ikkyu", "awarded_on": "2025-01-10", "org_id": "aikikai-hombu", "registered_on": null, "notes": "same-day tie: nidan wins", "days_before_app": 0, "updated_at": "2026-01-01T00:00:00.000Z", "deleted": false}},
+    {"table": "ranks", "row": {"id": "019b2a3c-0000-7000-8000-000000000003", "rank": "nidan", "awarded_on": "2025-01-10", "org_id": "aikikai-hombu", "registered_on": "2025-02-01", "notes": "the current rank", "days_before_app": 10, "updated_at": "2026-01-01T00:00:00.000Z", "deleted": false}},
+    {"table": "ranks", "row": {"id": "019b2a3c-0000-7000-8000-000000000004", "rank": "sandan", "awarded_on": "2026-01-01", "org_id": "aikikai-hombu", "registered_on": null, "notes": "deleted", "days_before_app": 0, "updated_at": "2026-01-01T00:00:00.000Z", "deleted": true}},
+    {"table": "memberships", "row": {"id": "019b2a3c-0000-7000-8000-000000000011", "org_id": "aikikai-hombu", "dojo_id": "home", "joined_on": "2020-01-01", "left_on": "2025-06-01", "updated_at": "2026-01-01T00:00:00.000Z", "deleted": false}},
+    {"table": "memberships", "row": {"id": "019b2a3c-0000-7000-8000-000000000012", "org_id": "shimbokukai", "dojo_id": "home", "joined_on": "2025-06-01", "left_on": null, "updated_at": "2026-01-01T00:00:00.000Z", "deleted": false}},
+    {"table": "sessions", "row": {"id": "019b2a3c-0000-7000-8000-000000000021", "dojo_id": "home", "event_id": null, "type": "class", "instructor": null, "local_date": "2025-01-09", "source": "manual", "started_at": null, "ended_at": null, "updated_at": "2026-01-01T00:00:00.000Z", "deleted": false}},
+    {"table": "sessions", "row": {"id": "019b2a3c-0000-7000-8000-000000000022", "dojo_id": "home", "event_id": null, "type": "class", "instructor": null, "local_date": "2025-01-10", "source": "manual", "started_at": null, "ended_at": null, "updated_at": "2026-01-01T00:00:00.000Z", "deleted": false}},
+    {"table": "sessions", "row": {"id": "019b2a3c-0000-7000-8000-000000000023", "dojo_id": "home", "event_id": null, "type": "seminar", "instructor": null, "local_date": "2025-01-10", "source": "manual", "started_at": null, "ended_at": null, "updated_at": "2026-01-01T00:00:00.000Z", "deleted": false}},
+    {"table": "sessions", "row": {"id": "019b2a3c-0000-7000-8000-000000000024", "dojo_id": "home", "event_id": null, "type": "seminar", "instructor": null, "local_date": "2025-01-10", "source": "manual", "started_at": null, "ended_at": null, "updated_at": "2026-01-01T00:00:00.000Z", "deleted": false}},
+    {"table": "sessions", "row": {"id": "019b2a3c-0000-7000-8000-000000000025", "dojo_id": "home", "event_id": null, "type": "visit", "instructor": null, "local_date": "2025-02-01", "source": "manual", "started_at": null, "ended_at": null, "updated_at": "2026-01-01T00:00:00.000Z", "deleted": false}},
+    {"table": "sessions", "row": {"id": "019b2a3c-0000-7000-8000-000000000026", "dojo_id": "home", "event_id": null, "type": "class", "instructor": null, "local_date": "2025-03-01", "source": "backfill", "started_at": null, "ended_at": null, "updated_at": "2026-01-01T00:00:00.000Z", "deleted": false}},
+    {"table": "sessions", "row": {"id": "019b2a3c-0000-7000-8000-000000000027", "dojo_id": "home", "event_id": null, "type": "class", "instructor": null, "local_date": "2025-04-01", "source": "backfill", "started_at": null, "ended_at": null, "updated_at": "2026-01-01T00:00:00.000Z", "deleted": true}}
+  ],
+  "requirements": {
+    "orgs": [
+      {"id": "aikikai-hombu", "name": "Aikikai Hombu Dōjō", "url": "https://aikikai.or.jp/eng/", "parent_id": null},
+      {"id": "shimbokukai", "name": "Aikido Shimbokukai", "url": null, "parent_id": "aikikai-hombu"}
+    ],
+    "requirements": [
+      {"org_id": "aikikai-hombu", "rank": "sandan", "min_days": 300, "min_months": 24, "count_mode": "days", "counts_from": "awarded", "status": "verified", "source_url": "https://aikikai.or.jp/eng/hombudojo/grading/"}
+    ]
+  },
+  "expected": {
+    "rank": "nidan",
+    "rank_id": "019b2a3c-0000-7000-8000-000000000003",
+    "next_rank": "sandan",
+    "org_id": "shimbokukai",
+    "source_org_id": "aikikai-hombu",
+    "inherited": true,
+    "start": "2025-01-10",
+    "count": {"mode": "days", "total": 13, "before_app": 10, "by_type": {"class": 2, "seminar": 1, "visit": 1}},
+    "target_days": 300,
+    "min_months": 24,
+    "months_met_on": "2027-01-10",
+    "months_elapsed_on_today": 16,
+    "satisfied_on_today": false
+  }
+}

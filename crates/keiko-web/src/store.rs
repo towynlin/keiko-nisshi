@@ -196,7 +196,6 @@ impl Store {
         })
     }
 
-    #[allow(dead_code, reason = "used by pages from #37")]
     pub fn get<R: SyncedRow>(&self, id: &str) -> Option<R> {
         self.replica.with(|r| {
             r.get(R::TABLE, id)
@@ -210,7 +209,6 @@ impl Store {
         self.write(|r, now| r.write(row.into(), now))
     }
 
-    #[allow(dead_code, reason = "used by pages from #37")]
     pub fn delete<R: SyncedRow>(&self, id: &str) -> Result<(), StoreError> {
         self.write(|r, now| r.delete(R::TABLE, id, now))
     }

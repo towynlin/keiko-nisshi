@@ -545,32 +545,39 @@ pub struct StoredRank {
     pub rank: Rank,
 }
 
-/// The current rank: the latest `awarded_on`, then the highest on the ladder.
+/// The current rank, chosen by `keiko_core::current_rank` (latest `awarded_on`,
+/// then highest on the ladder), as the PWA does.
 pub async fn current_rank(db: impl SqliteExecutor<'_>) -> Result<Option<StoredRank>, sqlx::Error> {
     type Row = (String, String, String, Option<String>, Option<String>, i64);
     let rows: Vec<Row> = sqlx::query_as(
         "SELECT id, rank, awarded_on, registered_on, org_id, days_before_app FROM ranks \
-         WHERE user_id = ? AND deleted = 0 \
-         AND awarded_on = (SELECT MAX(awarded_on) FROM ranks WHERE user_id = ? AND deleted = 0)",
+         WHERE user_id = ? AND deleted = 0",
     )
-    .bind(USER_ID)
     .bind(USER_ID)
     .fetch_all(db)
     .await?;
-    let ladder = |r: &str| RANKS.iter().position(|x| *x == r);
-    let Some(r) = rows.into_iter().max_by_key(|r| (ladder(&r.1), r.0.clone())) else {
+    let ranks = rows
+        .into_iter()
+        .map(|r| {
+            Ok(StoredRank {
+                rank: Rank {
+                    awarded_on: decode(&r.2)?,
+                    registered_on: r.3.as_deref().map(decode).transpose()?,
+                    org_id: r.4,
+                    days_before_app: u32::try_from(r.5)
+                        .map_err(|e| sqlx::Error::Decode(Box::new(e)))?,
+                    rank: r.1,
+                },
+                id: r.0,
+            })
+        })
+        .collect::<Result<Vec<_>, sqlx::Error>>()?;
+    let Some((id, _)) = keiko_core::current_rank(ranks.iter().map(|r| (r.id.as_str(), &r.rank)))
+    else {
         return Ok(None);
     };
-    Ok(Some(StoredRank {
-        rank: Rank {
-            awarded_on: decode(&r.2)?,
-            registered_on: r.3.as_deref().map(decode).transpose()?,
-            org_id: r.4,
-            days_before_app: u32::try_from(r.5).map_err(|e| sqlx::Error::Decode(Box::new(e)))?,
-            rank: r.1,
-        },
-        id: r.0,
-    }))
+    let id = id.to_owned();
+    Ok(ranks.into_iter().find(|r| r.id == id))
 }
 
 /// A rank to insert. Ranks are normally written through sync; tests use this.
