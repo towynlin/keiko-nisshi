@@ -5,6 +5,7 @@ pub mod auth;
 pub mod server;
 pub mod store;
 pub mod tls;
+pub mod web;
 
 use std::path::Path;
 use std::sync::Arc;

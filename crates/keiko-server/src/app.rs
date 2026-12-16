@@ -1,4 +1,5 @@
-//! HTTP routes: `POST /api/checkin`, `GET /healthz`, and the web auth routes in `auth`.
+//! HTTP routes: `POST /api/checkin`, `GET /healthz`, the web auth routes in `auth`,
+//! and the pages in `web`.
 
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -21,6 +22,7 @@ use keiko_core::{CheckinEvent, LastSession, Question, SessionAction, SessionType
 
 use crate::auth::{self, LinkKey};
 use crate::store;
+use crate::web::{self, home::CountConfig};
 
 /// TLS parameters of the connection a request arrived on.
 #[derive(Clone, Debug)]
@@ -48,6 +50,8 @@ pub struct AppState {
     pub origin: String,
     /// Timezone of the home dōjō (`HOME_DOJO_TZ`); sets `sessions.local_date`.
     pub home_tz: TimeZone,
+    /// Day counter settings for the home page.
+    pub count: CountConfig,
 }
 
 /// Fixed-window, global, in-memory rate limiter.
@@ -83,7 +87,11 @@ pub fn router(state: AppState) -> Router {
             "/api/checkin",
             post(checkin).layer(DefaultBodyLimit::max(MAX_BODY_BYTES)),
         )
-        .route("/", get(auth::home))
+        .route("/", get(web::home::home))
+        .route(
+            "/log",
+            post(web::home::log).layer(DefaultBodyLimit::max(MAX_BODY_BYTES)),
+        )
         .route(
             "/login",
             get(auth::login_page)
