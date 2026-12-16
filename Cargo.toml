@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/keiko-server", "crates/repo-checks"]
+members = ["crates/keiko-core", "crates/keiko-server", "crates/repo-checks"]
 
 [workspace.package]
 edition = "2024"

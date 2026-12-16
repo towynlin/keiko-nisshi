@@ -5,6 +5,8 @@ all-features = false
 ignore = [
   # chrono unmaintained; no fix. Direct dep plus transitive via rustls-acme.
   { id = "RUSTSEC-2026-0543", reason = "no maintained replacement in our dep tree yet" },
+  # chrono-tz unmaintained; no fix. keiko-core local_date (issue #10 names it).
+  { id = "RUSTSEC-2026-0555", reason = "no maintained replacement in our dep tree yet" },
 ]
 
 [licenses]
