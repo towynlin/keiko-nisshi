@@ -5,6 +5,7 @@ mod count;
 mod questions;
 mod rank;
 mod session;
+pub mod sync;
 mod types;
 
 pub use count::{ByType, DayCount, Tally, count_days};
