@@ -4,6 +4,7 @@ FROM cgr.dev/chainguard/rust:latest@sha256:c14892ef6be91f7da7c4a62fe23dcbd98fa0d
 WORKDIR /home/nonroot/src
 COPY --chown=nonroot:nonroot Cargo.toml Cargo.lock ./
 COPY --chown=nonroot:nonroot crates ./crates
+COPY --chown=nonroot:nonroot seed ./seed
 RUN cargo build --release --locked -p keiko-server
 
 # Runtime: Wolfi glibc + libgcc. No shell, no package manager.

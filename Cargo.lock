@@ -1136,6 +1136,7 @@ name = "keiko-core"
 version = "0.0.1"
 dependencies = [
  "jiff",
+ "toml",
 ]
 
 [[package]]
