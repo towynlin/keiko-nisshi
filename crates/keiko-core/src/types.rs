@@ -67,6 +67,23 @@ str_enum!(
     EntryKind, "entry kind" { Reflection => "reflection", Intention => "intention", Hansei => "hansei" }
 );
 
+str_enum!(
+    /// `rank_requirements.count_mode`
+    CountMode, "count mode" { Days => "days", Sessions => "sessions" }
+);
+
+str_enum!(
+    /// `rank_requirements.counts_from`
+    CountsFrom, "counts from" { Awarded => "awarded", Registered => "registered" }
+);
+
+str_enum!(
+    /// `rank_requirements.status`
+    RequirementStatus, "requirement status" {
+        Verified => "verified", Inherited => "inherited", Proposed => "proposed",
+    }
+);
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -81,6 +98,15 @@ mod tests {
         }
         for k in EntryKind::ALL {
             assert_eq!(k.as_str().parse::<EntryKind>(), Ok(*k));
+        }
+        for m in CountMode::ALL {
+            assert_eq!(m.as_str().parse::<CountMode>(), Ok(*m));
+        }
+        for c in CountsFrom::ALL {
+            assert_eq!(c.as_str().parse::<CountsFrom>(), Ok(*c));
+        }
+        for s in RequirementStatus::ALL {
+            assert_eq!(s.as_str().parse::<RequirementStatus>(), Ok(*s));
         }
         assert_eq!(SessionType::Visit.as_str(), "visit");
         assert_eq!(Source::Nfc.as_str(), "nfc");
