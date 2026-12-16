@@ -14,5 +14,6 @@ generated: { by: "agent:claude-code", at: "2026-12-16T06:00:00Z" }
 - **The GitHub token gets 403** on code-scanning and Dependabot alerts. Ask the user to paste the alert.
 - **CodeQL `rust/unsafe-deserialization`** flags any serde parse of request data, even when bounded. Only an admin can dismiss it.
 - **CodeQL `rust/hard-coded-cryptographic-value`** flags constant keys even in tests. Generate them at runtime.
+- **CodeQL runs weekly** (`.github/workflows/codeql.yml`), not on PRs. Run it by hand with `gh workflow run CodeQL`.
 - **After a PR merges,** force-push is refused. Start a new `claude/*` branch from `main`.
 - **Workflow:** issues are self-contained specs. A PR says "Part of #N" until the issue's exit criteria are met. Decisions go in `docs/adr/`.

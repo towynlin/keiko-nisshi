@@ -19,7 +19,7 @@ generated: { by: "agent:claude-code", at: "2026-12-16T08:16:00Z" }
 - Start each agent in its own worktree, on a `claude/*` branch from `origin/main`.
 - Tell it what is already merged that it builds on: names, signatures, helpers. Ask it to report its public API back, then pass that on to the next wave.
 - Read issues with `gh issue view N --comments`: specs get amended in comments when an earlier PR changes an interface (M1: the write URL became a path param).
-- Before reporting, the agent waits for CI and CodeQL on its head commit and fixes what it broke.
+- Before reporting, the agent waits for CI on its head commit and fixes what it broke. CodeQL runs weekly, not on PRs, so its alerts show up after merge.
 
 ## Parallel PRs
 
