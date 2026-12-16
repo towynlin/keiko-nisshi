@@ -1,6 +1,7 @@
 # Directory Update Log
 
 ## 2026-12-16
+* **Creation**: Added [Shortcuts setup](../shortcuts/README.md) (Arrive, Leave, NFC, Safari sign-in); `keiko-server` is no longer a spike, and its deploy steps cover the M1 secrets (issues #15, #20).
 * **Update**: The `Dockerfile` now uses public Chainguard images (`rust`, `glibc-dynamic`), pinned by digest and cosign-verified (issue #21). See the [keiko-server README](../crates/keiko-server/README.md#container-image).
 * **Creation**: Added the [M1 plan](plans/m1.md) and issues #10–#15.
 * **Update**: OKF checks now run in Rust as part of `cargo test` (`crates/repo-checks`), replacing the vendored Python validator.
