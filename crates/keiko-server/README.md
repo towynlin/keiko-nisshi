@@ -85,6 +85,12 @@ After staging issuance works, set `ACME_PROD = "true"` in `fly.toml` and run `fl
 
 **If staging validation fails** because the Let's Encrypt validator doesn't offer `X25519MLKEM768`, the logs show a `handshake failed` line with `alpn: "acme-tls/1"` and its `offered_groups`. Set `ACME_CHALLENGE_ALLOW_CLASSICAL = "true"` and redeploy. With it, only handshakes whose ALPN is exactly `acme-tls/1` may use `X25519`; the server closes them right after the handshake, so they carry no user data.
 
+## Container image
+
+- **Build stage:** `rust:1-trixie`. **Runtime:** `gcr.io/distroless/cc-debian13`, which is glibc and libgcc only, with no shell or package manager. Both are pinned by digest. About 61 MB.
+- **Privileges:** the image starts as root only because Fly mounts volumes root-owned. Before the async runtime starts, `keiko-server` chowns the database and ACME cache directories (and their direct entries) to uid/gid 65532 (distroless `nonroot`), clears supplementary groups, drops to 65532, and asserts root can't be regained. When it isn't started as root, this step does nothing.
+- **Updating:** distroless images are rebuilt for security fixes, but a digest pin doesn't move. Bump both digests deliberately (`docker buildx imagetools inspect <image>:<tag>`).
+
 ## Verify the TLS policy
 
 ```sh
@@ -95,16 +101,23 @@ It passes only if an `X25519MLKEM768`-only handshake succeeds and negotiates tha
 
 ## Query results
 
+The runtime image is distroless: no shell and no `sqlite3`, so `fly ssh console` has nothing to run. Copy the database off the volume and query it locally. sqlx opens SQLite in WAL mode, so fetch the `-wal` file too. Recent writes may be only there.
+
 ```sh
+fly ssh sftp get /data/keiko.db keiko.db
+fly ssh sftp get /data/keiko.db-wal keiko.db-wal   # may not exist; that's fine
+
 # Events per day (UTC) and kind
-fly ssh console -C "sqlite3 /data/keiko.db 'select substr(received_at,1,10) as day, event, count(*) from checkin_events group by day, event order by day'"
+sqlite3 keiko.db 'select substr(received_at,1,10) as day, event, count(*) from checkin_events group by day, event order by day'
 
 # Key-exchange groups seen
-fly ssh console -C "sqlite3 /data/keiko.db 'select kx_group, tls_version, cipher_suite, count(*) from checkin_events group by 1, 2, 3'"
+sqlite3 keiko.db 'select kx_group, tls_version, cipher_suite, count(*) from checkin_events group by 1, 2, 3'
 
 # Failed handshakes and what the client offered
-fly ssh console -C "sqlite3 /data/keiko.db 'select at, sni, alpn, offered_groups, error from handshake_failures order by at desc limit 20'"
+sqlite3 keiko.db 'select at, sni, alpn, offered_groups, error from handshake_failures order by at desc limit 20'
 ```
+
+The JSON logs (`fly logs`) carry the same handshake-failure details, plus offered cipher suites.
 
 ## Shortcut setup
 

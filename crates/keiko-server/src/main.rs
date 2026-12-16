@@ -66,8 +66,50 @@ fn acme_cert() -> CertSource {
     CertSource::Acme(resolver)
 }
 
-#[tokio::main]
-async fn main() {
+/// uid/gid of the distroless `nonroot` user.
+const NONROOT: u32 = 65532;
+
+/// The runtime image starts as root only because Fly mounts volumes root-owned.
+/// Hand the data directories (and their direct entries) to `nonroot`, then drop
+/// root for good before the async runtime starts any threads. No-op when not root.
+fn drop_privileges(dirs: &[PathBuf]) {
+    use nix::unistd::{Gid, Uid, chown, setgid, setgroups, setuid};
+    if !Uid::current().is_root() {
+        return;
+    }
+    let (uid, gid) = (Uid::from_raw(NONROOT), Gid::from_raw(NONROOT));
+    for dir in dirs {
+        std::fs::create_dir_all(dir).expect("create data dir");
+        chown(dir, Some(uid), Some(gid)).expect("chown data dir");
+        for entry in std::fs::read_dir(dir).expect("read data dir").flatten() {
+            chown(&entry.path(), Some(uid), Some(gid)).expect("chown data file");
+        }
+    }
+    setgroups(&[]).expect("setgroups");
+    setgid(gid).expect("setgid");
+    setuid(uid).expect("setuid");
+    assert!(
+        setuid(Uid::from_raw(0)).is_err(),
+        "root must not be regainable"
+    );
+}
+
+fn main() {
+    let db_path = PathBuf::from(var("DB_PATH").unwrap_or_else(|| "/data/keiko.db".into()));
+    let acme_cache = PathBuf::from(var("ACME_CACHE_DIR").unwrap_or_else(|| "/data/acme".into()));
+    let db_dir = db_path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .map_or_else(|| PathBuf::from("."), PathBuf::from);
+    drop_privileges(&[db_dir, acme_cache]);
+    tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .expect("tokio runtime")
+        .block_on(run(db_path));
+}
+
+async fn run(db_path: PathBuf) {
     tracing_subscriber::fmt()
         .json()
         .with_env_filter(
@@ -79,7 +121,6 @@ async fn main() {
         .ok()
         .and_then(|b| b.try_into().ok())
         .expect("INGEST_TOKEN_SHA256 must be 64 hex characters");
-    let db_path = PathBuf::from(var("DB_PATH").unwrap_or_else(|| "/data/keiko.db".into()));
     let listen = var("LISTEN_ADDR").unwrap_or_else(|| "[::]:8443".into());
 
     let (certs, acme) = match (var("TLS_CERT_PEM"), var("TLS_KEY_PEM")) {
