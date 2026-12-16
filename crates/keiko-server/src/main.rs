@@ -10,7 +10,7 @@ use keiko_server::app::{AppState, RateLimiter, router};
 use keiko_server::auth::LinkKey;
 use keiko_server::tls::{AcmeChallenge, TlsConfigs};
 use keiko_server::web::home::CountConfig;
-use keiko_server::{CertSource, open_db, server, store};
+use keiko_server::{CertSource, open_db, seed, server, store};
 use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer};
 use rustls_acme::AcmeConfig;
@@ -170,6 +170,8 @@ async fn run(db_path: PathBuf) {
     store::upsert_home_dojo(&db, &home_name, &home_tz)
         .await
         .expect("upsert home dōjō");
+    let seed = seed::embedded().unwrap_or_else(|e| panic!("bad seed: {e}"));
+    seed::load(&db, &seed).await.expect("load seed");
     let state = AppState {
         db: db.clone(),
         ingest_token_sha256,

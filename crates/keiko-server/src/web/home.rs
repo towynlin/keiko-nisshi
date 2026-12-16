@@ -1,4 +1,5 @@
-//! `GET /`: day counter, last intention, recent sessions, and the manual log form.
+//! `GET /`: rank progress (or the `COUNT_*` day counter without a rank), last intention,
+//! recent sessions, and the manual log form.
 //! `POST /log`: creates manual sessions at the home dōjō.
 
 use std::collections::HashSet;
@@ -8,13 +9,14 @@ use axum::http::StatusCode;
 use axum::response::{Html, IntoResponse, Redirect, Response};
 use jiff::Timestamp;
 use jiff::civil::Date;
-use keiko_core::{ByType, SessionType, Source, count_days, local_date};
+use keiko_core::{ByType, CountMode, Progress, SessionType, Source, count_days, local_date};
 use maud::html;
 use serde::Deserialize;
 
 use crate::app::AppState;
 use crate::auth::User;
-use crate::store::{self, HOME_DOJO_ID, NewSession, Session};
+use crate::ranks;
+use crate::store::{self, HOME_DOJO_ID, NewSession, Session, StoredRank};
 use crate::web::layout::{Markup, page};
 
 /// How many recent sessions the home page lists.
@@ -132,21 +134,25 @@ pub async fn home(_: User, State(state): State<AppState>) -> Response {
         let intention = store::latest_intention(&state.db).await?;
         let recent = store::recent_sessions(&state.db, RECENT).await?;
         let reflected = store::reflected_recent(&state.db, RECENT).await?;
-        Ok::<_, sqlx::Error>((days, intention, recent, reflected))
+        let progress = ranks::current_progress(&state.db, today(&state)).await?;
+        Ok::<_, sqlx::Error>((days, intention, recent, reflected, progress))
     }
     .await;
-    let (days, intention, recent, reflected) = match loaded {
+    let (days, intention, recent, reflected, progress) = match loaded {
         Ok(v) => v,
         Err(e) => return internal_error(e),
     };
     let reflected: HashSet<String> = reflected.into_iter().collect();
-    let c = counter(&state.count, days);
+    let counter_html = match &progress {
+        Some((rank, p)) => rank_view(rank, p),
+        None => counter_view(&counter(&state.count, days)),
+    };
     Html(
         page(
             "keiko-nisshi",
             html! {
                 h1 { "keiko-nisshi" }
-                (counter_view(&c))
+                (counter_html)
                 (intention_view(intention.as_deref()))
                 (log_form(today(&state), None))
                 (recent_view(&recent, &reflected))
@@ -160,12 +166,7 @@ pub async fn home(_: User, State(state): State<AppState>) -> Response {
 }
 
 fn counter_view(c: &Counter) -> Markup {
-    let types = SessionType::ALL
-        .iter()
-        .map(|t| format!("{} {t}", c.by_type.get(*t)))
-        .chain((c.offset > 0).then(|| format!("{} before the app", c.offset)))
-        .collect::<Vec<_>>()
-        .join(" · ");
+    let types = types_line(&c.by_type, c.offset);
     html! {
         section {
             @match (c.since, c.target) {
@@ -176,6 +177,54 @@ fn counter_view(c: &Counter) -> Markup {
             @if let Some(since) = c.since {
                 p { (types) }
                 p { "Since " (since.to_string()) }
+            }
+        }
+    }
+}
+
+/// Glossary romaji for a rank key, else the key.
+fn rank_name(key: &str) -> &str {
+    keiko_core::term(key).map_or(key, |t| t.romaji)
+}
+
+fn types_line(by_type: &ByType, before_app: u32) -> String {
+    SessionType::ALL
+        .iter()
+        .map(|t| format!("{} {t}", by_type.get(*t)))
+        .chain((before_app > 0).then(|| format!("{before_app} before the app")))
+        .collect::<Vec<_>>()
+        .join(" · ")
+}
+
+/// Progress from the current rank toward the next.
+fn rank_view(rank: &StoredRank, p: &Progress) -> Markup {
+    let unit = match p.requirement.as_ref().map(|r| r.count_mode) {
+        Some(CountMode::Sessions) => "sessions",
+        _ => "days",
+    };
+    html! {
+        section {
+            @match p.target_days {
+                Some(target) => h2 { (p.count.total) " / " (target) " " (unit) },
+                None => h2 { (p.count.total) " " (unit) },
+            }
+            p { (types_line(&p.count.by_type, rank.rank.days_before_app)) }
+            @if let Some(min) = p.min_months {
+                p { (p.months_elapsed) " / " (min) " months" }
+            }
+            p {
+                (rank_name(&rank.rank.rank)) " since " (p.start.to_string())
+                @if let Some(next) = p.next_rank { " · toward " (rank_name(next)) }
+            }
+            @match (&p.requirement, p.next_rank) {
+                (Some(r), _) => p {
+                    "Requirement: " (r.org_id)
+                    @if p.inherited { " (inherited, unverified)" }
+                    @if let Some(url) = &r.source_url { " · " a href=(url) { "source" } }
+                    @if p.satisfied { " · met" }
+                },
+                (None, Some(_)) => p { "No verified requirement found." },
+                (None, None) => {},
             }
         }
     }

@@ -1,0 +1,7 @@
+# Aikido Shimbokukai. Its requirements are members-only, so it inherits
+# Aikikai Hombu's until verified.
+
+[org]
+id = "shimbokukai"
+name = "Aikido Shimbokukai"
+parent_id = "aikikai-hombu"

@@ -4,6 +4,8 @@
 
 pub mod app;
 pub mod auth;
+pub mod ranks;
+pub mod seed;
 pub mod server;
 pub mod store;
 pub mod tls;
