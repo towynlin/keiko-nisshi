@@ -5,8 +5,8 @@
 > **稽古** (けいこ, *keiko*) — practice; literally "studying the old."
 > **日誌** (にっし, *nisshi*) — a daily log.
 
-Status: **M1, the loop** — see [`docs/DESIGN.md`](docs/DESIGN.md) and the [M1 plan](docs/plans/m1.md).
-The server is [`crates/keiko-server`](crates/keiko-server/README.md); phone setup is in [`shortcuts/`](shortcuts/README.md).
+Status: **M2, ranks & offline** — see [`docs/DESIGN.md`](docs/DESIGN.md) and the [M2 plan](docs/plans/m2.md).
+The server is [`crates/keiko-server`](crates/keiko-server/README.md), the PWA is [`crates/keiko-web`](crates/keiko-web/); phone setup is in [`shortcuts/`](shortcuts/README.md).
 
 ---
 
@@ -50,8 +50,8 @@ flowchart LR
   SC -->|notification → open URL| PWA
   PWA <-->|sync| API
   API --- DB
-  DB -.->|Litestream| S3
-  API -->|summaries| LLM
+  DB -.->|Litestream, planned| S3
+  API -.->|summaries, M3| LLM
 ```
 
 ## Stack
@@ -63,15 +63,16 @@ flowchart LR
 | Frontend | Rust → WASM (Leptos, CSR) as an installable PWA |
 | Auth | ML-DSA passkeys + scoped ingest token for Shortcuts |
 | Crypto | Post-quantum: TLS 1.3 `X25519MLKEM768` only, terminated in-app by rustls; symmetric-encrypted backups ([policy](docs/DESIGN.md#8-cryptography-and-auth--post-quantum-policy)) |
-| Hosting | fly.io (TCP passthrough), scale-to-zero, Litestream backups |
-| AI | LLM API, prompts versioned in-repo |
+| Hosting | fly.io (TCP passthrough), scale-to-zero; Litestream backups planned |
+| AI (M3) | LLM API, prompts versioned in-repo |
 
-## Setup (planned)
+## Setup
 
-1. `fly launch` → set secrets (`LLM_API_KEY`, `INGEST_TOKEN`).
-2. Open the app, register a passkey, set your home dōjō location and current rank.
-3. Install the PWA (Share → Add to Home Screen).
-4. Import the provided Shortcut, or build it: **Automation → Arrive → [dōjō] → Get Contents of URL (POST /api/checkin) → Show Notification**. Turn off *Ask Before Running*. Repeat for **Leave**.
+1. Deploy the server to Fly and set its secrets: [`crates/keiko-server`](crates/keiko-server/README.md#deploy-to-fly).
+2. Sign in once with the login token, then register a passkey at `/passkeys`.
+3. Open `/app/`, add your current rank at `/app/ranks`, and enter days practiced before the app at `/app/backfill`.
+4. Install the PWA (Share → Add to Home Screen).
+5. Build the Arrive and Leave Shortcuts: [`shortcuts/`](shortcuts/README.md).
 
 ## Privacy
 
