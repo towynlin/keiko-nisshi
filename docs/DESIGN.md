@@ -1,3 +1,10 @@
+---
+type: Design Doc
+title: 稽古日誌 — Design
+description: Goals, architecture, data model, post-quantum crypto policy, AI, risks, and milestones for keiko-nisshi.
+tags: [design, architecture]
+---
+
 # 稽古日誌 — Design
 
 ## 1. Goals and non-goals
@@ -33,7 +40,7 @@ keiko-nisshi/
 ├── prompts/            # versioned LLM prompts + eval fixtures
 ├── shortcuts/          # exported .shortcut files + setup notes
 ├── seed/               # demo dataset
-└── docs/
+└── docs/             # OKF v0.3 bundle: design, ADRs, change log
 ```
 
 `keiko-core` is the centerpiece: the same counting and merge logic runs on server and client, tested once.
