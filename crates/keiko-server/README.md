@@ -101,7 +101,7 @@ It passes only if an `X25519MLKEM768`-only handshake succeeds and negotiates tha
 
 ## Query results
 
-The runtime image is distroless: no shell and no `sqlite3`, so `fly ssh console` has nothing to run. Copy the database off the volume and query it locally. sqlx 0.8 leaves SQLite's default rollback journal in place (no WAL), so `keiko.db` alone holds every committed row.
+The runtime image is distroless: no shell and no `sqlite3`, so `fly ssh console` has nothing to run. Copy the database off the volume and query it locally. sqlx leaves SQLite's default rollback journal in place (no WAL), so `keiko.db` alone holds every committed row.
 
 ```sh
 fly ssh sftp get /data/keiko.db keiko.db

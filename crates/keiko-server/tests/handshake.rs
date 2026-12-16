@@ -106,7 +106,8 @@ async fn post_checkin(s: &Server, token: &str, body: &str) -> (u16, String) {
 }
 
 async fn count(db: &SqlitePool, table: &str) -> i64 {
-    sqlx::query_scalar(&format!("SELECT COUNT(*) FROM {table}"))
+    // `table` is a test-local constant, not input.
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT COUNT(*) FROM {table}")))
         .fetch_one(db)
         .await
         .unwrap()
