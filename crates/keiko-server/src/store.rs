@@ -233,6 +233,92 @@ pub async fn latest_intention(db: impl SqliteExecutor<'_>) -> Result<Option<Stri
     .await
 }
 
+/// A dōjō's name.
+pub async fn dojo_name(
+    db: impl SqliteExecutor<'_>,
+    id: &str,
+) -> Result<Option<String>, sqlx::Error> {
+    sqlx::query_scalar("SELECT name FROM dojos WHERE id = ?")
+        .bind(id)
+        .fetch_optional(db)
+        .await
+}
+
+/// Body of the session's non-deleted entry of this kind.
+pub async fn session_entry(
+    db: impl SqliteExecutor<'_>,
+    session_id: &str,
+    kind: EntryKind,
+) -> Result<Option<String>, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT body FROM entries WHERE session_id = ? AND kind = ? AND deleted = 0 \
+         ORDER BY created_at, id LIMIT 1",
+    )
+    .bind(session_id)
+    .bind(kind.as_str())
+    .fetch_optional(db)
+    .await
+}
+
+/// Set the session's one entry of this kind. A non-empty `body` updates the existing row
+/// (deleted or not) or inserts one (UUIDv7); an empty `body` soft-deletes any existing row.
+pub async fn set_session_entry(
+    conn: &mut SqliteConnection,
+    session_id: &str,
+    kind: EntryKind,
+    prompt_key: Option<&str>,
+    body: &str,
+) -> Result<(), sqlx::Error> {
+    let now = crate::now_rfc3339();
+    let existing: Option<String> = sqlx::query_scalar(
+        "SELECT id FROM entries WHERE session_id = ? AND kind = ? ORDER BY created_at, id LIMIT 1",
+    )
+    .bind(session_id)
+    .bind(kind.as_str())
+    .fetch_optional(&mut *conn)
+    .await?;
+    match (existing, body.is_empty()) {
+        (None, true) => {}
+        (Some(id), true) => {
+            sqlx::query(
+                "UPDATE entries SET deleted = 1, updated_at = ? WHERE id = ? AND deleted = 0",
+            )
+            .bind(&now)
+            .bind(id)
+            .execute(&mut *conn)
+            .await?;
+        }
+        (Some(id), false) => {
+            sqlx::query(
+                "UPDATE entries SET body = ?, prompt_key = ?, deleted = 0, updated_at = ? \
+                 WHERE id = ?",
+            )
+            .bind(body)
+            .bind(prompt_key)
+            .bind(&now)
+            .bind(id)
+            .execute(&mut *conn)
+            .await?;
+        }
+        (None, false) => {
+            sqlx::query(
+                "INSERT INTO entries (id, session_id, prompt_key, kind, body, created_at, updated_at) \
+                 VALUES (?, ?, ?, ?, ?, ?, ?)",
+            )
+            .bind(uuid::Uuid::now_v7().to_string())
+            .bind(session_id)
+            .bind(prompt_key)
+            .bind(kind.as_str())
+            .bind(body)
+            .bind(&now)
+            .bind(&now)
+            .execute(&mut *conn)
+            .await?;
+        }
+    }
+    Ok(())
+}
+
 /// The question in the pool with this key.
 pub fn question(key: &str) -> Option<&'static Question> {
     QUESTIONS.iter().find(|q| q.key == key)

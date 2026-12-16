@@ -5,7 +5,7 @@ use std::collections::HashSet;
 
 use axum::extract::{Form, State};
 use axum::http::StatusCode;
-use axum::response::{IntoResponse, Redirect, Response};
+use axum::response::{Html, IntoResponse, Redirect, Response};
 use jiff::Timestamp;
 use jiff::civil::Date;
 use keiko_core::{ByType, SessionType, Source, count_days, local_date};
@@ -141,16 +141,19 @@ pub async fn home(_: User, State(state): State<AppState>) -> Response {
     };
     let reflected: HashSet<String> = reflected.into_iter().collect();
     let c = counter(&state.count, days);
-    page(
-        "keiko-nisshi",
-        html! {
-            h1 { "keiko-nisshi" }
-            (counter_view(&c))
-            (intention_view(intention.as_deref()))
-            (log_form(today(&state), None))
-            (recent_view(&recent, &reflected))
-            form method="post" action="/logout" { button { "Sign out" } }
-        },
+    Html(
+        page(
+            "keiko-nisshi",
+            html! {
+                h1 { "keiko-nisshi" }
+                (counter_view(&c))
+                (intention_view(intention.as_deref()))
+                (log_form(today(&state), None))
+                (recent_view(&recent, &reflected))
+                form method="post" action="/logout" { button { "Sign out" } }
+            },
+        )
+        .into_string(),
     )
     .into_response()
 }
@@ -271,7 +274,7 @@ pub async fn log(_: User, State(state): State<AppState>, Form(form): Form<LogFor
                 "Log practice",
                 html! { (log_form(today, Some(msg))) p { a href="/" { "Home" } } },
             );
-            return (StatusCode::BAD_REQUEST, body).into_response();
+            return (StatusCode::BAD_REQUEST, Html(body.into_string())).into_response();
         }
     };
     let new = NewSession {
