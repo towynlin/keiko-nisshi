@@ -1,6 +1,7 @@
 //! keiko-server PQC spike: a PQ-only TLS check-in endpoint for iOS Shortcuts.
 
 pub mod app;
+pub mod auth;
 pub mod server;
 pub mod tls;
 
