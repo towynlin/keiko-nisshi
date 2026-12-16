@@ -1,9 +1,11 @@
 //! The shared page shell.
 
-use maud::{DOCTYPE, Html, html};
+use maud::{DOCTYPE, html};
+
+pub type Markup = maud::Html;
 
 /// A full HTML document with `title` and `body`.
-pub fn page(title: &str, body: Html) -> Html {
+pub fn page(title: &str, body: Markup) -> Markup {
     html! {
         (DOCTYPE)
         html lang="en" {

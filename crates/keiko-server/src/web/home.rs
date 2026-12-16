@@ -9,13 +9,13 @@ use axum::response::{IntoResponse, Redirect, Response};
 use jiff::Timestamp;
 use jiff::civil::Date;
 use keiko_core::{ByType, SessionType, Source, count_days, local_date};
-use maud::{Html, html};
+use maud::html;
 use serde::Deserialize;
 
 use crate::app::AppState;
 use crate::auth::User;
 use crate::store::{self, HOME_DOJO_ID, NewSession, Session};
-use crate::web::layout::page;
+use crate::web::layout::{Markup, page};
 
 /// How many recent sessions the home page lists.
 pub const RECENT: i64 = 14;
@@ -155,7 +155,7 @@ pub async fn home(_: User, State(state): State<AppState>) -> Response {
     .into_response()
 }
 
-fn counter_view(c: &Counter) -> Html {
+fn counter_view(c: &Counter) -> Markup {
     let types = SessionType::ALL
         .iter()
         .map(|t| format!("{} {t}", c.by_type.get(*t)))
@@ -177,7 +177,7 @@ fn counter_view(c: &Counter) -> Html {
     }
 }
 
-fn intention_view(intention: Option<&str>) -> Html {
+fn intention_view(intention: Option<&str>) -> Markup {
     html! {
         section {
             h2 { "Intention" }
@@ -193,7 +193,7 @@ fn intention_view(intention: Option<&str>) -> Html {
     }
 }
 
-fn log_form(today: Date, error: Option<&str>) -> Html {
+fn log_form(today: Date, error: Option<&str>) -> Markup {
     let today = today.to_string();
     html! {
         section {
@@ -214,7 +214,7 @@ fn log_form(today: Date, error: Option<&str>) -> Html {
     }
 }
 
-fn recent_view(recent: &[Session], reflected: &HashSet<String>) -> Html {
+fn recent_view(recent: &[Session], reflected: &HashSet<String>) -> Markup {
     html! {
         section {
             h2 { "Recent sessions" }
