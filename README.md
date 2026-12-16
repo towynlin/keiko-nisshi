@@ -37,15 +37,21 @@ Most training logs are forms. Forms get abandoned. 稽古日誌 is built on thre
 ```mermaid
 flowchart LR
   subgraph iPhone
-    SC[Shortcuts<br/>Arrive / Leave] -->|POST check-in| API
-    SC -->|notification → open URL| PWA
-    PWA[PWA<br/>Rust → WASM<br/>IndexedDB] <-->|sync| API
+    SC[Shortcuts<br/>Arrive / Leave]
+    PWA[PWA<br/>Rust → WASM<br/>IndexedDB]
   end
   subgraph fly.io
-    API[Axum server] --- DB[(SQLite)]
-    DB -.->|Litestream| S3[(Backup)]
-    API -->|summaries| LLM[LLM API]
+    API[Axum server]
+    DB[(SQLite)]
   end
+  S3[(Backup)]
+  LLM[LLM API]
+  SC -->|POST check-in| API
+  SC -->|notification → open URL| PWA
+  PWA <-->|sync| API
+  API --- DB
+  DB -.->|Litestream| S3
+  API -->|summaries| LLM
 ```
 
 ## Stack
