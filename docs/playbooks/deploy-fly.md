@@ -15,4 +15,5 @@ generated: { by: "agent:claude-code", at: "2026-12-16T06:00:00Z" }
 - The runtime image has no shell. Use `fly ssh sftp get /data/keiko.db`, not `fly ssh console`. There's no `-wal` file, because sqlx leaves the default rollback journal.
 - The deployment is IPv6-only, so IPv4-only networks can't reach it.
 - `scripts/check-pq.sh` needs OpenSSL 3.5 or later.
+- Releases: the one version is `[workspace.package] version` in the root `Cargo.toml`; every crate inherits it (`repo-checks` enforces this). Bump it in a PR, then tag the merge commit `vX.Y.Z` and deploy that tag.
 - Redeploy after merging dependency or security fixes.
