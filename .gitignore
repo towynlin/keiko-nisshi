@@ -1,3 +1,4 @@
 /target
 /.claude
 *.db
+/crates/keiko-web/dist

@@ -1,0 +1,13 @@
+[package]
+name = "keiko-web"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "keiko-nisshi web app: Leptos CSR PWA, built with trunk and served by keiko-server under /app/."
+
+[dependencies]
+gloo-net = { version = "0.6", default-features = false, features = ["http", "json"] }
+leptos = { version = "0.8", features = ["csr"] }
+leptos_router = "0.8"
+serde = { version = "1", features = ["derive"] }

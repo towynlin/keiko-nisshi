@@ -1,0 +1,9 @@
+# `trunk build --release` writes dist/, which keiko-server embeds at build time.
+[build]
+target = "index.html"
+dist = "dist"
+public_url = "/app/"
+filehash = true
+locked = true
+# CSP allows no inline scripts: load the app from the static /app/boot.js.
+pattern_script = '<script type="module" src="{base}boot.js" id="boot" data-js="{base}{js}" data-wasm="{base}{wasm}"></script>'

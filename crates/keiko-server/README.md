@@ -1,6 +1,6 @@
 # keiko-server
 
-The keiko-nisshi server. It terminates PQ-only TLS (`X25519MLKEM768`), takes check-ins from iOS Shortcuts, turns them into training sessions in SQLite, and serves the login, home and write pages. Shortcut setup is in [`shortcuts/`](../../shortcuts/README.md).
+The keiko-nisshi server. It terminates PQ-only TLS (`X25519MLKEM768`), takes check-ins from iOS Shortcuts, turns them into training sessions in SQLite, serves the login, home and write pages, and serves the [keiko-web](../keiko-web/) PWA under `/app/`. Shortcut setup is in [`shortcuts/`](../../shortcuts/README.md).
 
 It began as the PQC spike for issue #1, which showed that iOS Shortcuts and Let's Encrypt both negotiate `X25519MLKEM768`. Failed handshakes are still recorded with what the client offered.
 
@@ -14,10 +14,12 @@ It began as the PQC spike for issue #1, which showed that iOS Shortcuts and Let'
 
   `message` is one line, for the Shortcut to show directly. Errors: `401` bad token, `400` bad body or `device_time` over 64 chars, `413` body over 1 KiB, `429` over 30 requests/minute (global), `500` storage error.
 - **`GET /healthz`:** returns `ok`, unauthenticated.
-- **Web auth (M1):** `GET /login` shows a one-field form; `POST /login` checks the login token (SHA-256, constant time, `401` if wrong, `429` over 10/minute) and sets `__Host-keiko_session` (256-bit random, only its SHA-256 stored in `web_sessions`; `Secure; HttpOnly; SameSite=Strict; Path=/`, 30 days). `POST /logout` deletes the session. Signed links (`?exp=<unix secs>&sig=<hex>`, HMAC-SHA-256, 7 days) grant access to one training session only and set no cookie. Non-`GET` requests with an `Origin` other than `https://$DOMAIN` get `403`. Every response carries `Content-Security-Policy: default-src 'self'` and `X-Content-Type-Options: nosniff`. The ingest token never logs in, and the login token never checks in.
+- **Web auth (M1):** `GET /login` shows a one-field form; `POST /login` checks the login token (SHA-256, constant time, `401` if wrong, `429` over 10/minute) and sets `__Host-keiko_session` (256-bit random, only its SHA-256 stored in `web_sessions`; `Secure; HttpOnly; SameSite=Strict; Path=/`, 30 days). `POST /logout` deletes the session. Signed links (`?exp=<unix secs>&sig=<hex>`, HMAC-SHA-256, 7 days) grant access to one training session only and set no cookie. Non-`GET` requests with an `Origin` other than `https://$DOMAIN` get `403`. Every response carries `Content-Security-Policy: default-src 'self'` (plus `script-src 'self' 'wasm-unsafe-eval'` under `/app/` only) and `X-Content-Type-Options: nosniff`. The ingest token never logs in, and the login token never checks in.
 - **Passkeys (M2):** `GET /passkeys` (cookie required) lists passkeys, registers one, and deletes one (`POST /passkeys/{id}/delete`). JSON ceremonies: `POST /api/passkeys/register/{start,finish}` (cookie required) and `POST /api/passkeys/login/{start,finish}` (shares the `/login` limit; `finish` sets the session cookie, `401` if rejected). The server checks type, challenge, origin `https://$DOMAIN`, rpIdHash, UP and UV, and that the sign count rises (or stays 0), and verifies with aws-lc-rs. Attestation `none` only; discoverable credentials. Challenges are 32 random bytes, single-use, 5 minutes. With `PASSKEY_STRICT` (default) only ML-DSA-44/65/87 is accepted, otherwise also ES256. `/login` offers a passkey first; the login token stays for bootstrap and recovery. `/passkeys.js` is the only JS.
 - **Home page (M1):** `GET /` (cookie required, else `303` to `/login`) shows the day counter (distinct practice days since `COUNT_SINCE`, plus `COUNT_OFFSET_DAYS`, as "212 / 300 days" with a by-type breakdown; without `COUNT_SINCE`, only the raw total), the latest intention, the last 14 sessions (date, source, reflection yes/no, each linking to `/write/{session_id}`), and a "Log practice" form. `POST /log` (`date` YYYY-MM-DD, 1900 through today in `HOME_DOJO_TZ`; `count` 1–10) creates that many `manual` `class` sessions at the home dōjō and redirects to `/`; bad input gets `400`. Server-rendered with maud; no JS, styled by `/style.css`.
 - **Write page (M1):** `GET /write/{session_id}` (cookie or signed link) shows the session's date and dōjō, the question asked at Leave with one textarea, a smaller "One thing to work on next time" field, and **Save**. `POST /write/{session_id}` (the form keeps `exp`/`sig` in its action) stores one `reflection` (with `prompt_key`) and one `intention` entry per session: saving again updates them, an empty field saves nothing and soft-deletes an existing entry. Fields over 16 KiB get `413`. Pages are maud templates (escaped by default), no JS, styled by `/style.css`.
+- **Web app (M2):** `GET /app/*` serves `crates/keiko-web/dist`, embedded at build time by `build.rs` (release builds fail without it; debug builds serve a stub). Unknown paths without a file extension get `index.html` for client-side routing; unknown files get `404`. trunk-hashed files are `immutable` for a year, everything else `no-cache`. `GET /app` redirects to `/app/`.
+- **`GET /api/me`:** `{"ok": true}` with a valid session cookie, else `401` `{"ok": false, "error": "unauthorized"}`.
 - **Logs:** JSON lines on stdout. Every handshake failure logs SNI, offered ALPN, offered cipher suites and offered named groups, and writes a `handshake_failures` row. Client IPs are never stored.
 
 ## Configuration
@@ -48,12 +50,15 @@ All configuration is environment variables. Secrets go in `fly secrets`, never i
 ## Build and test
 
 ```sh
+(cd crates/keiko-web && trunk build --release)   # trunk 0.22; release builds embed dist/
 cargo build --release
 cargo test        # no network; uses an rcgen self-signed cert in place of ACME
 cargo clippy --all-targets -- -D warnings
 ```
 
-The tests check that the key-exchange list is exactly `[X25519MLKEM768]`, that a PQ-only client checks in and gets `200`, that an `X25519`-only client is refused and a `handshake_failures` row is written, that a wrong token gets `401`, the check-in → session rule over TLS (`tests/checkin.rs`), that the ACME classical exception applies only to an exact `acme-tls/1` ALPN, the web auth behavior above (`tests/web_auth.rs`), the write page (`tests/write.rs`), and the home page and manual log (`tests/home.rs`), and passkeys with a software ML-DSA authenticator (`src/webauthn.rs` unit tests, `tests/passkeys.rs`).
+Install trunk with `cargo install --locked trunk@0.22.2` and `rustup target add wasm32-unknown-unknown`. Without `dist/`, debug builds and tests use a stub `index.html` plus `keiko-web/public`.
+
+The tests check that the key-exchange list is exactly `[X25519MLKEM768]`, that a PQ-only client checks in and gets `200`, that an `X25519`-only client is refused and a `handshake_failures` row is written, that a wrong token gets `401`, the check-in → session rule over TLS (`tests/checkin.rs`), that the ACME classical exception applies only to an exact `acme-tls/1` ALPN, the web auth behavior above (`tests/web_auth.rs`), the write page (`tests/write.rs`), the home page and manual log (`tests/home.rs`), `/app/` and `/api/me` (`tests/web_app.rs`), and passkeys with a software ML-DSA authenticator (`src/webauthn.rs` unit tests, `tests/passkeys.rs`).
 
 ## Run locally with a self-signed cert
 
@@ -111,9 +116,10 @@ After staging issuance works, set `ACME_PROD = "true"` in `fly.toml` and run `fl
 
 ## Container image
 
+- **Web stage:** `cgr.dev/chainguard/wolfi-base` with rustup (`wasm32`) and trunk's static release binary, checksum-pinned. It runs `trunk build --release`; the build stage copies `dist/` in before `cargo build`.
 - **Build stage:** `cgr.dev/chainguard/rust`. **Runtime:** `cgr.dev/chainguard/glibc-dynamic`, which is Wolfi glibc and libgcc only, with no shell or package manager. Both are public Chainguard images (no auth), signed, with SBOMs, and pinned by digest. About 26 MB (distroless was 42 MB); grype found 0 CVEs (distroless: 41 matches) on 2026-12-16.
 - **Privileges:** Chainguard images default to uid 65532, so the runtime stage sets `USER root`: Fly mounts volumes root-owned. Before the async runtime starts, `keiko-server` chowns the database and ACME cache directories (and their direct entries) to uid/gid 65532 (`nonroot`), clears supplementary groups, drops to 65532, and asserts root can't be regained. When it isn't started as root, this step does nothing.
-- **Updating:** the public tier has only the `latest` tag, rebuilt for security fixes, but a digest pin doesn't move. Bump both digests deliberately (`docker buildx imagetools inspect cgr.dev/chainguard/<image>:latest`) and verify each signature before pinning:
+- **Updating:** the public tier has only the `latest` tag, rebuilt for security fixes, but a digest pin doesn't move. Bump the digests deliberately (`docker buildx imagetools inspect cgr.dev/chainguard/<image>:latest`) and verify each signature before pinning:
 
   ```sh
   cosign verify cgr.dev/chainguard/<image>@<digest> \

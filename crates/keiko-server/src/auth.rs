@@ -86,7 +86,10 @@ fn internal_error(e: sqlx::Error) -> Response {
 }
 
 /// Whether the request carries a cookie for a live session.
-async fn has_valid_session(state: &AppState, headers: &HeaderMap) -> Result<bool, Response> {
+pub(crate) async fn has_valid_session(
+    state: &AppState,
+    headers: &HeaderMap,
+) -> Result<bool, Response> {
     let Some(value) = session_cookie(headers) else {
         return Ok(false);
     };
@@ -174,12 +177,19 @@ pub async fn csrf(State(state): State<AppState>, req: Request, next: Next) -> Re
 }
 
 /// Adds `Content-Security-Policy` and `X-Content-Type-Options` to every response.
+/// Only `/app/*` (the wasm app) also gets `'wasm-unsafe-eval'` for scripts.
 pub async fn security_headers(req: Request, next: Next) -> Response {
+    let path = req.uri().path();
+    let csp = if path == "/app" || path.starts_with("/app/") {
+        "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'"
+    } else {
+        "default-src 'self'"
+    };
     let mut resp = next.run(req).await;
     let h = resp.headers_mut();
     h.insert(
         header::CONTENT_SECURITY_POLICY,
-        HeaderValue::from_static("default-src 'self'"),
+        HeaderValue::from_static(csp),
     );
     h.insert(
         header::X_CONTENT_TYPE_OPTIONS,
