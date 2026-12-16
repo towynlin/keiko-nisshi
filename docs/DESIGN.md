@@ -204,6 +204,7 @@ All types count by default. The UI breaks the total down by type (e.g. "212 days
 |---|---|---|
 | Client ↔ server TLS | TLS 1.3 terminated **in-app** by rustls (aws-lc-rs, `prefer-post-quantum`). Fly TCP passthrough, certs via ACME. **Server offers only `X25519MLKEM768`** — classical-only clients are refused. iOS 26 Safari and URLSession (Shortcuts) offer it by default. | ✅ |
 | Alternative: Fly edge TLS | Fly's edge has offered PQ key exchange since 2026-12-07, but it terminates TLS outside our control and the edge→machine hop is Fly's. Not chosen. | ⚠️ |
+| Alternative: Fly Sprites | Sprite URLs are HTTP-only through Fly's proxy, which terminates TLS for `*.sprites.app`; no TCP passthrough, no native custom domain. Same exposure as edge TLS, less control. Not chosen — see *Hosting decision* below. | ❌ |
 | TLS certificate signatures | ECDSA from a public CA. Browsers don't trust PQ certificates yet. Exposure: active MITM with a quantum computer only. | ❌ documented exception |
 | Passkeys | WebAuthn. **Strict mode accepts only ML-DSA credentials** (COSE encoding, RFC 9964). Authenticator support is thin: 1Password ships ML-DSA passkeys; iCloud Keychain status unverified. Confirm webauthn-rs support; otherwise verify ML-DSA directly (aws-lc-rs or RustCrypto `ml-dsa`). | ⚠️ authenticator-dependent |
 | Session cookies, ingest token | 256-bit random secrets; stored as SHA-256 hashes; HMAC-SHA-256 where signing is needed. | ✅ symmetric (Grover → 128-bit effective) |
@@ -214,6 +215,19 @@ All types count by default. The UI breaks the total down by type (e.g. "212 days
 **Tests:** CI asserts the server's key-exchange list contains no classical-only group; a post-deploy check runs `openssl s_client -groups X25519MLKEM768` and fails if not negotiated; a second check confirms a classical-only handshake is *rejected*.
 
 **Scope:** the Shortcuts ingest token is limited to `POST /api/checkin` and is rotatable. If it leaks, someone can fake attendance but can't read the journal. All endpoints are rate-limited.
+
+### Hosting decision: Fly Machine, not Sprites (2026-12-16)
+
+Fly launched Sprites 2.0 on 2026-12-15 (persistent-filesystem VMs that sleep when idle). Considered and rejected for the server:
+
+- **Breaks this policy.** Inbound traffic reaches a Sprite only as HTTP via Fly's proxy, which terminates TLS. We can't refuse classical-only clients, log the negotiated group, or use our own domain and ACME certs. A Machine with TCP passthrough can.
+- **What we give up:** zero-setup persistent disk for SQLite, ~1 s checkpoints before migrations, `ssh`-in development. A volume plus Litestream covers most of it.
+- **Maturity:** 2.0 is a day old, reportedly single-region at launch, aimed at agent sandboxes rather than production services.
+- **Rejected hybrid:** a Machine passing TLS through to a Sprite over the Fly connector. Two compute units and plaintext on Fly's internal network, for no gain over running the app on the Machine.
+
+**Where Sprites may fit later:** the M5 requirement-discovery agent (disposable sandbox reaching the Machine privately via the connector) and a staging copy for rehearsing migrations.
+
+**Revisit if** Sprites gain raw TCP passthrough on 443 and custom domains. Based on community threads and search summaries; the 2.0 announcement itself wasn't read directly — verify before relying on it.
 
 ## 9. AI
 
@@ -249,5 +263,6 @@ All types count by default. The UI breaks the total down by type (e.g. "212 days
 - What does Shimbokukai require for 三段 sandan? (Members area, or ask sensei.)
 - Does Shimbokukai count from the award date or the Hombu registration date?
 - Does the chosen LLM API negotiate `X25519MLKEM768`? (Test before M3.)
+- Does Sprites 2.0 offer TCP passthrough or custom domains? (Would reopen the hosting decision in §8.)
 - Does iCloud Keychain create ML-DSA passkeys yet?
 - Does Shimbokukai count days or sessions, and do seminar days count the same as regular class?
