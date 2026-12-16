@@ -1,6 +1,7 @@
 # Directory Update Log
 
 ## 2026-12-16
+* **Update**: [DESIGN §8](DESIGN.md#8-cryptography-and-auth--post-quantum-policy): passkeys implemented with ML-DSA verified by aws-lc-rs (webauthn-rs has no ML-DSA); `PASSKEY_STRICT=false` is the documented ES256 exception (issue #32).
 * **Update**: CodeQL now runs weekly from `.github/workflows/codeql.yml` instead of on every PR.
 * **Creation**: Added the [delegating milestones](playbooks/delegating-milestones.md) playbook, [ADR 0002](adr/0002-time-library.md) (jiff) and [ADR 0003](adr/0003-container-images.md) (Chainguard images). `repo-checks` now fails if a server env var is missing from its README.
 * **Creation**: Added [Shortcuts setup](../shortcuts/README.md) (Arrive, Leave, NFC, Safari sign-in); `keiko-server` is no longer a spike, and its deploy steps cover the M1 secrets (issues #15, #20).
