@@ -1,2 +1,8 @@
 body{font:1.0625rem/1.5 system-ui,sans-serif;max-width:36rem;margin:0 auto;padding:1rem;padding-top:max(1rem,env(safe-area-inset-top))}
 .meta{color:#555}
+.term-toggle{font:inherit;color:inherit;background:none;border:0;padding:0;border-bottom:1px dotted currentColor;cursor:pointer}
+.term-gloss{color:#555}
+rt{font-size:.6em}
+.search input{font:inherit;width:100%;box-sizing:border-box;margin:.25rem 0 1rem}
+.glossary dt{font-weight:600;margin-top:.75rem}
+.glossary dd{margin:0}

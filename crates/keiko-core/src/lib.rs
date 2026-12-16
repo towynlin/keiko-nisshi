@@ -10,7 +10,7 @@ pub mod sync;
 mod types;
 
 pub use count::{ByType, DayCount, Tally, count_days};
-pub use glossary::{Term, fold, glossary, search, term};
+pub use glossary::{Term, fold, glossary, rank_label, search, term};
 pub use questions::{QUESTIONS, Question, pick_question};
 pub use rank::{Membership, Org, Progress, RANKS, Rank, Requirement, next_rank, rank_progress};
 pub use session::{

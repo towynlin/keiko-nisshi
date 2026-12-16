@@ -1530,6 +1530,7 @@ name = "keiko-web"
 version = "0.1.0"
 dependencies = [
  "gloo-net",
+ "keiko-core",
  "leptos",
  "leptos_router",
  "serde",

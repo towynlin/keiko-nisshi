@@ -19,5 +19,6 @@ pub fn Home() -> impl IntoView {
                     })
             }}
         </Suspense>
+        <p><a href="/app/glossary">"Glossary"</a></p>
     }
 }
