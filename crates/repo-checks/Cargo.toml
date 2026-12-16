@@ -4,7 +4,7 @@ version = "0.0.0"
 edition.workspace = true
 license.workspace = true
 publish = false
-description = "Repo policy checks run by cargo test: OKF bundle conformance and fly.toml TLS passthrough."
+description = "Repo policy checks run by cargo test: OKF bundle conformance, fly.toml TLS passthrough, documented env vars."
 
 [dependencies]
 regex = { version = "1", default-features = false, features = ["std", "unicode-perl"] }

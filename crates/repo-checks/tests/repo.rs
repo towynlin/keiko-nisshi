@@ -19,3 +19,15 @@ fn fly_toml_passes_tls_through() {
     let errors = repo_checks::fly::check(&text);
     assert!(errors.is_empty(), "fly.toml: {}", errors.join("; "));
 }
+
+#[test]
+fn server_env_vars_are_documented() {
+    let src = std::fs::read_to_string(repo().join("crates/keiko-server/src/main.rs")).unwrap();
+    let readme = std::fs::read_to_string(repo().join("crates/keiko-server/README.md")).unwrap();
+    let missing = repo_checks::env::undocumented(&src, &readme);
+    assert!(
+        missing.is_empty(),
+        "add to the keiko-server README config table: {}",
+        missing.join(", ")
+    );
+}

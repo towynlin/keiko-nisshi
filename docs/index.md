@@ -19,4 +19,4 @@ license: Apache-2.0
 
 # Playbooks
 
-* [Playbooks](playbooks/) - Deploying to Fly and working in cloud agent sessions.
+* [Playbooks](playbooks/) - Deploying to Fly, working in cloud agent sessions, and delegating a milestone to subagents.
