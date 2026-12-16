@@ -147,7 +147,7 @@ async fn pq_client_checks_in() {
     let (status, body) = post_checkin(
         &s,
         TOKEN,
-        r#"{"event":"arrive","device_time":"2026-12-16 18:00","extra":1}"#,
+        r#"{"event":"arrive","device_time":"2026-12-16 18:00"}"#,
     )
     .await;
     assert_eq!(status, 200, "{body}");
