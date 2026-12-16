@@ -1,4 +1,5 @@
 target/
 .git/
+.claude/
 *.db
 crates/keiko-web/dist/
