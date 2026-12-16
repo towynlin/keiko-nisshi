@@ -14,7 +14,7 @@ use jiff::Timestamp;
 use jiff::civil::Date;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-use crate::{EntryKind, ParseError, SessionType, Source};
+use crate::{CountMode, CountsFrom, EntryKind, ParseError, RequirementStatus, SessionType, Source};
 
 pub mod replica;
 
@@ -40,7 +40,15 @@ macro_rules! serde_str {
     )+};
 }
 
-serde_str!(SessionType, Source, EntryKind, Table);
+serde_str!(
+    SessionType,
+    Source,
+    EntryKind,
+    Table,
+    CountMode,
+    CountsFrom,
+    RequirementStatus
+);
 
 /// A synced table.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -510,7 +518,7 @@ pub fn is_timestamp(s: &str) -> bool {
         && s.parse::<Timestamp>().is_ok()
 }
 
-fn parse_date(s: &str) -> Option<Date> {
+pub(crate) fn parse_date(s: &str) -> Option<Date> {
     if s.len() != 10 {
         return None;
     }

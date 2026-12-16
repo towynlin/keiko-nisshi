@@ -259,3 +259,93 @@ async fn migration_0004_applies_after_0005() {
         .await
         .unwrap();
 }
+
+/// The shared fixture (`keiko-core/tests/fixtures/progress.json`), synced up:
+/// `/api/progress` gives the expected numbers, and the client computation on
+/// the synced-down rows agrees field for field.
+#[tokio::test]
+async fn progress_matches_shared_fixture() {
+    use keiko_core::sync::{Change, SyncRequest, SyncResponse};
+    use keiko_core::{Catalog, home_today, progress_from_rows};
+
+    let f: Value = serde_json::from_str(include_str!(
+        "../../keiko-core/tests/fixtures/progress.json"
+    ))
+    .unwrap();
+    let s = start().await;
+    let c = cookie(&s).await;
+    let sync = |req: SyncRequest| {
+        let head = format!(
+            "POST /api/sync HTTP/1.1\r\nCookie: {c}\r\nOrigin: {ORIGIN}\r\nContent-Type: application/json"
+        );
+        let body = serde_json::to_string(&req).unwrap();
+        let s = &s;
+        async move {
+            let (status, _, body) = request(s, &head, &body).await;
+            assert_eq!(status, 200, "{body}");
+            serde_json::from_str::<SyncResponse>(&body).unwrap()
+        }
+    };
+    let changes: Vec<Change> = serde_json::from_value(f["changes"].clone()).unwrap();
+    sync(SyncRequest {
+        since: None,
+        changes,
+    })
+    .await;
+
+    // Server.
+    let e = &f["expected"];
+    let v = get_json(&s, "/api/progress", &c).await;
+    assert_eq!(v["rank"]["rank"], e["rank"]);
+    assert_eq!(v["rank"]["id"], e["rank_id"]);
+    let p = &v["progress"];
+    for k in [
+        "next_rank",
+        "org_id",
+        "source_org_id",
+        "inherited",
+        "start",
+        "count",
+        "target_days",
+        "min_months",
+        "months_met_on",
+    ] {
+        assert_eq!(p[k], e[k], "{k}");
+    }
+
+    // The fixture's requirements are what the server serves.
+    let reqs = get_json(&s, "/api/requirements", &c).await;
+    let catalog: Catalog = serde_json::from_value(reqs.clone()).unwrap();
+    let want: Catalog = serde_json::from_value(f["requirements"].clone()).unwrap();
+    for o in &want.orgs {
+        assert!(catalog.orgs.contains(o), "{o:?}");
+    }
+    for r in &want.requirements {
+        assert!(catalog.requirements.contains(r), "{r:?}");
+    }
+
+    // Client, on what a fresh device pulls down, with the server's today.
+    let pulled = sync(SyncRequest::default()).await.changes;
+    let (mut ranks, mut members, mut sessions, mut dojos) = (vec![], vec![], vec![], vec![]);
+    for ch in pulled {
+        match ch {
+            Change::Ranks(r) => ranks.push(r),
+            Change::Memberships(m) => members.push(m),
+            Change::Sessions(x) => sessions.push(x),
+            Change::Dojos(d) => dojos.push(d),
+            _ => {}
+        }
+    }
+    let today = home_today(&dojos, jiff::Timestamp::now()).unwrap();
+    let (row, cp) = progress_from_rows(&ranks, &members, &sessions, &catalog, today).unwrap();
+    assert_eq!(row.id, e["rank_id"]);
+    assert_eq!(cp.org_id.as_deref(), p["org_id"].as_str());
+    assert_eq!(cp.inherited, p["inherited"]);
+    assert_eq!(cp.start.to_string(), p["start"]);
+    assert_eq!(cp.count.total, p["count"]["total"]);
+    assert_eq!(cp.count.by_type.class, p["count"]["by_type"]["class"]);
+    assert_eq!(cp.count.by_type.seminar, p["count"]["by_type"]["seminar"]);
+    assert_eq!(cp.count.by_type.visit, p["count"]["by_type"]["visit"]);
+    assert_eq!(cp.months_elapsed, p["months_elapsed"]);
+    assert_eq!(cp.satisfied, p["satisfied"]);
+}

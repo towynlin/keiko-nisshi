@@ -2,6 +2,7 @@
 
 use jiff::ToSpan;
 use jiff::civil::Date;
+use serde::{Deserialize, Serialize};
 
 use crate::{CountMode, CountsFrom, RequirementStatus, SessionType, Tally, count_days};
 
@@ -46,8 +47,34 @@ pub struct Membership {
     pub left_on: Option<Date>,
 }
 
-/// A `rank_requirements` row.
-#[derive(Debug, Clone, PartialEq, Eq)]
+impl Membership {
+    /// `joined_on <= d` and `left_on` absent or after `d`.
+    pub fn is_current(&self, d: Date) -> bool {
+        self.joined_on <= d && self.left_on.is_none_or(|l| l > d)
+    }
+}
+
+/// The membership current on `today` with the latest `joined_on`.
+pub fn current_membership(memberships: &[Membership], today: Date) -> Option<&Membership> {
+    memberships
+        .iter()
+        .filter(|m| m.is_current(today))
+        .max_by_key(|m| m.joined_on)
+}
+
+/// The current rank among `(id, rank)` pairs: the latest `awarded_on`, then
+/// the highest on the ladder, then the largest id.
+pub fn current_rank<'a, I>(ranks: I) -> Option<(&'a str, &'a Rank)>
+where
+    I: IntoIterator<Item = (&'a str, &'a Rank)>,
+{
+    ranks
+        .into_iter()
+        .max_by_key(|(id, r)| (r.awarded_on, RANKS.iter().position(|x| *x == r.rank), *id))
+}
+
+/// A `rank_requirements` row. Serde matches `GET /api/requirements`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Requirement {
     pub org_id: String,
     /// The rank being worked toward.
@@ -99,10 +126,7 @@ where
     I: IntoIterator<Item = (Date, SessionType)>,
 {
     let next = next_rank(&current.rank);
-    let org_id = memberships
-        .iter()
-        .filter(|m| m.joined_on <= today && m.left_on.is_none_or(|l| l > today))
-        .max_by_key(|m| m.joined_on)
+    let org_id = current_membership(memberships, today)
         .map(|m| m.org_id.clone())
         .or_else(|| current.org_id.clone());
     let requirement = match (next, &org_id) {

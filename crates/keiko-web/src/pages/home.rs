@@ -56,6 +56,6 @@ pub fn Home() -> impl IntoView {
             <button class="link" disabled=move || !store.ready() on:click=log>"Log a class today"</button>
         </p>
         {move || error.get().map(|e| view! { <p class="warn">{e}</p> })}
-        <p><a href="/app/glossary">"Glossary"</a></p>
+        <p><a href="/app/ranks">"Ranks"</a> " · " <a href="/app/glossary">"Glossary"</a></p>
     }
 }
