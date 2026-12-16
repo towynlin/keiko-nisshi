@@ -1,6 +1,8 @@
 [workspace]
 resolver = "3"
-members = ["crates/keiko-core", "crates/keiko-server", "crates/repo-checks"]
+members = ["crates/keiko-core", "crates/keiko-server", "crates/keiko-web", "crates/repo-checks"]
+# keiko-web targets wasm32 only; check.sh and CI build it there.
+default-members = ["crates/keiko-core", "crates/keiko-server", "crates/repo-checks"]
 
 [workspace.package]
 edition = "2024"
