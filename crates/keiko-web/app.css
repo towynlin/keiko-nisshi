@@ -6,3 +6,9 @@ rt{font-size:.6em}
 .search input{font:inherit;width:100%;box-sizing:border-box;margin:.25rem 0 1rem}
 .glossary dt{font-weight:600;margin-top:.75rem}
 .glossary dd{margin:0}
+.top{display:flex;flex-wrap:wrap;gap:.25rem 1rem;align-items:baseline;justify-content:space-between;border-bottom:1px solid #ddd;padding-bottom:.5rem}
+.top>a{font-weight:600;text-decoration:none;color:inherit}
+.sync{color:#555;font-size:.9rem;text-align:right}
+.warn{color:#8a3b00}
+.sync p,.sync details{margin:.25rem 0;text-align:left}
+.link{font:inherit;color:inherit;background:none;border:0;padding:0;text-decoration:underline;cursor:pointer}

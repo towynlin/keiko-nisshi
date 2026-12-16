@@ -3,7 +3,9 @@
 mod api;
 mod app;
 mod components;
+mod idb;
 mod pages;
+mod store;
 
 fn main() {
     leptos::mount::mount_to_body(app::App);
