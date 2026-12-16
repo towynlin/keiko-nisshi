@@ -15,7 +15,12 @@ use sha2::{Digest, Sha256};
 use sqlx::SqlitePool;
 use subtle::ConstantTimeEq;
 
+use jiff::Timestamp;
+use jiff::tz::TimeZone;
+use keiko_core::{CheckinEvent, LastSession, Question, SessionAction, SessionType, session_action};
+
 use crate::auth::{self, LinkKey};
+use crate::store;
 
 /// TLS parameters of the connection a request arrived on.
 #[derive(Clone, Debug)]
@@ -41,6 +46,8 @@ pub struct AppState {
     pub link_key: LinkKey,
     /// Expected `Origin` of state-changing requests, e.g. `https://keiko.example.com`.
     pub origin: String,
+    /// Timezone of the home dōjō (`HOME_DOJO_TZ`); sets `sessions.local_date`.
+    pub home_tz: TimeZone,
 }
 
 /// Fixed-window, global, in-memory rate limiter.
@@ -89,20 +96,32 @@ pub fn router(state: AppState) -> Router {
         .with_state(state)
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Clone, Copy)]
 #[serde(rename_all = "lowercase")]
 enum Event {
     Arrive,
     Leave,
+    Nfc,
+    /// Logged only; changes no session.
     Manual,
 }
 
 impl Event {
-    fn as_str(&self) -> &'static str {
+    fn as_str(self) -> &'static str {
         match self {
             Event::Arrive => "arrive",
             Event::Leave => "leave",
+            Event::Nfc => "nfc",
             Event::Manual => "manual",
+        }
+    }
+
+    fn checkin(self) -> Option<CheckinEvent> {
+        match self {
+            Event::Arrive => Some(CheckinEvent::Arrive),
+            Event::Leave => Some(CheckinEvent::Leave),
+            Event::Nfc => Some(CheckinEvent::Nfc),
+            Event::Manual => None,
         }
     }
 }
@@ -166,36 +185,170 @@ async fn checkin(
     {
         return error(StatusCode::BAD_REQUEST, "bad request");
     }
-    let id = uuid::Uuid::now_v7().to_string();
     let user_agent = headers
         .get(header::USER_AGENT)
         .and_then(|v| v.to_str().ok());
-    let result = sqlx::query(
+    let raw = RawCheckin {
+        event: body.event,
+        device_time: body.device_time.as_deref(),
+        user_agent,
+        conn: &conn,
+    };
+    let reply = match record_checkin(&state, &raw).await {
+        Ok(reply) => reply,
+        Err(e) => {
+            tracing::error!(error = %e, "checkin write failed");
+            return error(StatusCode::INTERNAL_SERVER_ERROR, "storage error");
+        }
+    };
+    tracing::info!(
+        id = reply.id,
+        event = body.event.as_str(),
+        session_id = reply.session_id,
+        kx_group = conn.kx_group,
+        "checkin"
+    );
+    let mut json = serde_json::json!({
+        "ok": true,
+        "id": reply.id,
+        "kx_group": conn.kx_group,
+        "session_id": reply.session_id,
+    });
+    match reply.kind {
+        ReplyKind::Logged => {}
+        ReplyKind::Arrive { intention } => {
+            json["message"] = match &intention {
+                Some(i) => format!("Today: {}", one_line(i)),
+                None => "Have a good class.".to_owned(),
+            }
+            .into();
+            json["intention"] = intention.into();
+        }
+        ReplyKind::Leave { question } => {
+            json["prompt_key"] = question.key.into();
+            json["question"] = question.text.into();
+            json["message"] = question.text.into();
+        }
+    }
+    Json(json).into_response()
+}
+
+/// Collapse whitespace runs (including newlines) to single spaces.
+fn one_line(s: &str) -> String {
+    s.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+struct RawCheckin<'a> {
+    event: Event,
+    device_time: Option<&'a str>,
+    user_agent: Option<&'a str>,
+    conn: &'a ConnInfo,
+}
+
+struct Reply {
+    id: String,
+    session_id: Option<String>,
+    kind: ReplyKind,
+}
+
+enum ReplyKind {
+    Logged,
+    Arrive { intention: Option<String> },
+    Leave { question: &'static Question },
+}
+
+/// Log the raw event, then apply it to the home dōjō's sessions, in one transaction.
+async fn record_checkin(state: &AppState, raw: &RawCheckin<'_>) -> Result<Reply, sqlx::Error> {
+    let at = Timestamp::now();
+    let id = uuid::Uuid::now_v7().to_string();
+    // IMMEDIATE takes the write lock up front, so concurrent check-ins serialize.
+    let mut tx = state.db.begin_with("BEGIN IMMEDIATE").await?;
+    sqlx::query(
         "INSERT INTO checkin_events \
          (id, received_at, event, device_time, kx_group, tls_version, cipher_suite, user_agent) \
          VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(&id)
-    .bind(crate::now_rfc3339())
-    .bind(body.event.as_str())
-    .bind(&body.device_time)
-    .bind(&conn.kx_group)
-    .bind(&conn.tls_version)
-    .bind(&conn.cipher_suite)
-    .bind(user_agent)
-    .execute(&state.db)
-    .await;
-    if let Err(e) = result {
-        tracing::error!(error = %e, "insert checkin_events failed");
-        return error(StatusCode::INTERNAL_SERVER_ERROR, "storage error");
-    }
-    tracing::info!(
+    .bind(crate::rfc3339(at))
+    .bind(raw.event.as_str())
+    .bind(raw.device_time)
+    .bind(&raw.conn.kx_group)
+    .bind(&raw.conn.tls_version)
+    .bind(&raw.conn.cipher_suite)
+    .bind(raw.user_agent)
+    .execute(&mut *tx)
+    .await?;
+    let Some(event) = raw.event.checkin() else {
+        tx.commit().await?;
+        return Ok(Reply {
+            id,
+            session_id: None,
+            kind: ReplyKind::Logged,
+        });
+    };
+
+    let last = store::last_session(&mut *tx, store::HOME_DOJO_ID).await?;
+    let last_ref = last.as_ref().map(|s| LastSession {
+        id: &s.id,
+        local_date: s.local_date,
+        ended_at: s.ended_at,
+    });
+    let session_id = match session_action(event, at, &state.home_tz, last_ref) {
+        SessionAction::Create {
+            local_date,
+            started_at,
+            ended_at,
+        } => {
+            let new = store::NewSession {
+                dojo_id: store::HOME_DOJO_ID,
+                session_type: SessionType::Class,
+                local_date,
+                source: event.source(),
+                started_at,
+                ended_at,
+            };
+            store::insert_session(&mut *tx, &new).await?
+        }
+        SessionAction::Reopen(sid) => {
+            store::set_ended_at(&mut *tx, &sid, None).await?;
+            sid
+        }
+        SessionAction::Close(sid) => {
+            store::set_ended_at(&mut *tx, &sid, Some(at)).await?;
+            sid
+        }
+        // Only an open session today is a duplicate: it's `last`.
+        SessionAction::Noop => last
+            .as_ref()
+            .map(|s| s.id.clone())
+            .ok_or_else(|| sqlx::Error::Protocol("noop without a session".into()))?,
+    };
+    sqlx::query("UPDATE checkin_events SET session_id = ? WHERE id = ?")
+        .bind(&session_id)
+        .bind(&id)
+        .execute(&mut *tx)
+        .await?;
+
+    let kind = match event {
+        CheckinEvent::Arrive | CheckinEvent::Nfc => ReplyKind::Arrive {
+            intention: store::latest_intention(&mut *tx).await?,
+        },
+        CheckinEvent::Leave => {
+            let session_type = last
+                .as_ref()
+                .filter(|s| s.id == session_id)
+                .map_or(SessionType::Class, |s| s.session_type);
+            ReplyKind::Leave {
+                question: store::ask_question(&mut tx, &session_id, session_type).await?,
+            }
+        }
+    };
+    tx.commit().await?;
+    Ok(Reply {
         id,
-        event = body.event.as_str(),
-        kx_group = conn.kx_group,
-        "checkin"
-    );
-    Json(serde_json::json!({ "ok": true, "id": id, "kx_group": conn.kx_group })).into_response()
+        session_id: Some(session_id),
+        kind,
+    })
 }
 
 #[cfg(test)]

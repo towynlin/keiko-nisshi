@@ -11,7 +11,11 @@ It has one endpoint that appends raw check-in events to SQLite, and it records t
 
 - **TLS:** rustls (aws-lc-rs) terminates TLS 1.3 in the app. The key-exchange list is exactly `[X25519MLKEM768]` (`tls::server_kx_groups`). Classical-only clients fail the handshake.
 - **Certificates:** Let's Encrypt via ACME TLS-ALPN-01 on 443 (`rustls-acme`), cached in `/data/acme`. Staging by default. A static PEM cert can be used instead for local runs.
-- **`POST /api/checkin`:** needs `Authorization: Bearer <token>`. The server holds only the token's SHA-256 and compares in constant time. Body: `{"event": "arrive" | "leave" | "manual", "device_time": "<optional string>"}`; unknown fields get `400`. Response: `{"ok": true, "id": "<uuid>", "kx_group": "X25519MLKEM768"}`. Errors: `401` bad token, `400` bad body or `device_time` over 64 chars, `413` body over 1 KiB, `429` over 30 requests/minute (global).
+- **`POST /api/checkin`:** needs `Authorization: Bearer <token>`. The server holds only the token's SHA-256 and compares in constant time. Body: `{"event": "arrive" | "leave" | "nfc" | "manual", "device_time": "<optional string>"}`; unknown fields get `400`. Every event is logged raw in `checkin_events` (server time; `device_time` stored unparsed). In the same transaction, `arrive`, `nfc` and `leave` are applied to the home dōjō's sessions by the `keiko-core` rule (DESIGN §5): create, reopen (Arrive/NFC within 30 minutes of the last Leave), close, or nothing for a duplicate Arrive. `manual` is logged only. Responses always have `ok`, `id`, `kx_group` and `session_id` (`null` for `manual`):
+  - Arrive/NFC: `{"ok": true, "id": "<uuid>", "kx_group": "X25519MLKEM768", "session_id": "<uuid>", "intention": "<latest intention>" | null, "message": "Today: <intention>" | "Have a good class."}`
+  - Leave: `{"ok": true, "id": "<uuid>", "kx_group": "X25519MLKEM768", "session_id": "<uuid>", "prompt_key": "class-clicked", "question": "What clicked today?", "message": "What clicked today?"}`. The question avoids the last 5 asked and is stored in `session_prompts`; a repeat Leave for the same session returns the same question.
+
+  `message` is one line, for the Shortcut to show directly. Errors: `401` bad token, `400` bad body or `device_time` over 64 chars, `413` body over 1 KiB, `429` over 30 requests/minute (global), `500` storage error.
 - **`GET /healthz`:** returns `ok`, unauthenticated.
 - **Web auth (M1):** `GET /login` shows a one-field form; `POST /login` checks the login token (SHA-256, constant time, `401` if wrong, `429` over 10/minute) and sets `__Host-keiko_session` (256-bit random, only its SHA-256 stored in `web_sessions`; `Secure; HttpOnly; SameSite=Strict; Path=/`, 30 days). `POST /logout` deletes the session. `GET /` is a placeholder behind the cookie. Signed links (`?exp=<unix secs>&sig=<hex>`, HMAC-SHA-256, 7 days) grant access to one training session only and set no cookie. Non-`GET` requests with an `Origin` other than `https://$DOMAIN` get `403`. Every response carries `Content-Security-Policy: default-src 'self'` and `X-Content-Type-Options: nosniff`. The ingest token never logs in, and the login token never checks in.
 - **Logs:** JSON lines on stdout. Every handshake failure logs SNI, offered ALPN, offered cipher suites and offered named groups, and writes a `handshake_failures` row. Client IPs are never stored.
@@ -30,6 +34,8 @@ All configuration is environment variables. Secrets go in `fly secrets`, never i
 | `ACME_PROD` | `false` | `true` uses Let's Encrypt production instead of staging |
 | `ACME_CACHE_DIR` | `/data/acme` | ACME account and certificate cache. Must be on the volume |
 | `ACME_CHALLENGE_ALLOW_CLASSICAL` | `false` | `true` lets `acme-tls/1` validation handshakes also use `X25519`. App traffic stays PQ-only |
+| `HOME_DOJO_NAME` | required | Name of the home dōjō. Upserted at startup as the `dojos` row `home` |
+| `HOME_DOJO_TZ` | required | IANA timezone of the home dōjō, e.g. `America/Los_Angeles`. Checked at startup; sets each session's `local_date` |
 | `DB_PATH` | `/data/keiko.db` | SQLite file |
 | `LISTEN_ADDR` | `[::]:8443` | Listen address |
 | `TLS_CERT_PEM`, `TLS_KEY_PEM` | unset | Paths to a static cert and key. If both are set, ACME is off |
@@ -43,7 +49,7 @@ cargo test        # no network; uses an rcgen self-signed cert in place of ACME
 cargo clippy --all-targets -- -D warnings
 ```
 
-The tests check that the key-exchange list is exactly `[X25519MLKEM768]`, that a PQ-only client checks in and gets `200`, that an `X25519`-only client is refused and a `handshake_failures` row is written, that a wrong token gets `401`, that the ACME classical exception applies only to an exact `acme-tls/1` ALPN, and the web auth behavior above (`tests/web_auth.rs`).
+The tests check that the key-exchange list is exactly `[X25519MLKEM768]`, that a PQ-only client checks in and gets `200`, that an `X25519`-only client is refused and a `handshake_failures` row is written, that a wrong token gets `401`, the check-in → session rule over TLS (`tests/checkin.rs`), that the ACME classical exception applies only to an exact `acme-tls/1` ALPN, and the web auth behavior above (`tests/web_auth.rs`).
 
 ## Run locally with a self-signed cert
 
@@ -54,6 +60,7 @@ TOKEN=$(openssl rand -hex 32) LOGIN=$(openssl rand -hex 32)
 INGEST_TOKEN_SHA256=$(printf %s "$TOKEN" | sha256sum | cut -d' ' -f1) \
 LOGIN_TOKEN_SHA256=$(printf %s "$LOGIN" | sha256sum | cut -d' ' -f1) \
 LINK_KEY=$(openssl rand -hex 32) DOMAIN=localhost:8443 \
+HOME_DOJO_NAME='Home dōjō' HOME_DOJO_TZ=America/Los_Angeles \
 TLS_CERT_PEM=cert.pem TLS_KEY_PEM=key.pem DB_PATH=./keiko.db LISTEN_ADDR=127.0.0.1:8443 \
   cargo run --release
 ```
@@ -84,6 +91,7 @@ fly secrets set \
   LOGIN_TOKEN_SHA256=$(printf %s "$LOGIN" | sha256sum | cut -d' ' -f1) \
   LINK_KEY=$(openssl rand -hex 32) \
   DOMAIN=checkin.example.com \
+  HOME_DOJO_NAME='Home dōjō' HOME_DOJO_TZ=America/Los_Angeles \
   ACME_CONTACT=you@example.com
 fly deploy
 fly logs                               # look for an "acme" log line with event DeployedNewCert
@@ -134,7 +142,7 @@ The JSON logs (`fly logs`) carry the same handshake-failure details, plus offere
    - Method: **POST**
    - Headers: `Authorization` = `Bearer <token>`
    - Request Body: **JSON**, with `event` (Text) = `arrive` and `device_time` (Text) = the **Current Date** variable
-3. Add **Show Notification** with **Contents of URL**. A working check-in shows `"kx_group":"X25519MLKEM768"`.
+3. Add **Get Dictionary Value** `message` from **Contents of URL**, then **Show Notification** with it.
 4. Repeat for **Leave** with `event` = `leave`.
 5. Don't set this up while standing inside the geofence: automations fire only when you cross the boundary.
 

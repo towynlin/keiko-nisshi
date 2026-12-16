@@ -8,7 +8,7 @@ use axum::Router;
 use keiko_server::app::{AppState, RateLimiter, router};
 use keiko_server::auth::LinkKey;
 use keiko_server::tls::{AcmeChallenge, TlsConfigs};
-use keiko_server::{CertSource, migrate, server};
+use keiko_server::{CertSource, migrate, server, store};
 use rustls::crypto::{CryptoProvider, SupportedKxGroup, aws_lc_rs};
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, ServerName};
 use sha2::{Digest, Sha256};
@@ -26,6 +26,8 @@ pub static LINK_KEY: LazyLock<[u8; 32]> = LazyLock::new(|| {
     k
 });
 pub const ORIGIN: &str = "https://localhost";
+
+pub const HOME_TZ: &str = "America/Los_Angeles";
 
 pub const TOKEN: &str = "test-token-not-a-secret";
 
@@ -63,6 +65,10 @@ pub async fn start_with(acme: AcmeChallenge, extra: Router<AppState>) -> Server 
         .await
         .unwrap();
     migrate(&db).await.unwrap();
+    let home_tz = store::home_timezone(HOME_TZ).unwrap();
+    store::upsert_home_dojo(&db, "Test Dōjō", &home_tz)
+        .await
+        .unwrap();
 
     let state = AppState {
         db: db.clone(),
@@ -72,6 +78,7 @@ pub async fn start_with(acme: AcmeChallenge, extra: Router<AppState>) -> Server 
         login_limiter: Arc::new(RateLimiter::new(30, Duration::from_secs(60))),
         link_key: LinkKey::new(*LINK_KEY),
         origin: ORIGIN.into(),
+        home_tz,
     };
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
