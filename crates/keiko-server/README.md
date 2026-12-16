@@ -17,7 +17,8 @@ It has one endpoint that appends raw check-in events to SQLite, and it records t
 
   `message` is one line, for the Shortcut to show directly. Errors: `401` bad token, `400` bad body or `device_time` over 64 chars, `413` body over 1 KiB, `429` over 30 requests/minute (global), `500` storage error.
 - **`GET /healthz`:** returns `ok`, unauthenticated.
-- **Web auth (M1):** `GET /login` shows a one-field form; `POST /login` checks the login token (SHA-256, constant time, `401` if wrong, `429` over 10/minute) and sets `__Host-keiko_session` (256-bit random, only its SHA-256 stored in `web_sessions`; `Secure; HttpOnly; SameSite=Strict; Path=/`, 30 days). `POST /logout` deletes the session. `GET /` is a placeholder behind the cookie. Signed links (`?exp=<unix secs>&sig=<hex>`, HMAC-SHA-256, 7 days) grant access to one training session only and set no cookie. Non-`GET` requests with an `Origin` other than `https://$DOMAIN` get `403`. Every response carries `Content-Security-Policy: default-src 'self'` and `X-Content-Type-Options: nosniff`. The ingest token never logs in, and the login token never checks in.
+- **Web auth (M1):** `GET /login` shows a one-field form; `POST /login` checks the login token (SHA-256, constant time, `401` if wrong, `429` over 10/minute) and sets `__Host-keiko_session` (256-bit random, only its SHA-256 stored in `web_sessions`; `Secure; HttpOnly; SameSite=Strict; Path=/`, 30 days). `POST /logout` deletes the session. Signed links (`?exp=<unix secs>&sig=<hex>`, HMAC-SHA-256, 7 days) grant access to one training session only and set no cookie. Non-`GET` requests with an `Origin` other than `https://$DOMAIN` get `403`. Every response carries `Content-Security-Policy: default-src 'self'` and `X-Content-Type-Options: nosniff`. The ingest token never logs in, and the login token never checks in.
+- **Home page (M1):** `GET /` (cookie required, else `303` to `/login`) shows the day counter (distinct practice days since `COUNT_SINCE`, plus `COUNT_OFFSET_DAYS`, as "212 / 300 days" with a by-type breakdown; without `COUNT_SINCE`, only the raw total), the latest intention, the last 14 sessions (date, source, reflection yes/no, each linking to `/write/{session_id}`), and a "Log practice" form. `POST /log` (`date` YYYY-MM-DD, 1900 through today in `HOME_DOJO_TZ`; `count` 1–10) creates that many `manual` `class` sessions at the home dōjō and redirects to `/`; bad input gets `400`. Server-rendered with maud; no JS, styled by `/style.css`.
 - **Write page (M1):** `GET /write/{session_id}` (cookie or signed link) shows the session's date and dōjō, the question asked at Leave with one textarea, a smaller "One thing to work on next time" field, and **Save**. `POST /write/{session_id}` (the form keeps `exp`/`sig` in its action) stores one `reflection` (with `prompt_key`) and one `intention` entry per session: saving again updates them, an empty field saves nothing and soft-deletes an existing entry. Fields over 16 KiB get `413`. Pages are maud templates (escaped by default), no JS, styled by `/style.css`.
 - **Logs:** JSON lines on stdout. Every handshake failure logs SNI, offered ALPN, offered cipher suites and offered named groups, and writes a `handshake_failures` row. Client IPs are never stored.
 
@@ -37,6 +38,9 @@ All configuration is environment variables. Secrets go in `fly secrets`, never i
 | `ACME_CHALLENGE_ALLOW_CLASSICAL` | `false` | `true` lets `acme-tls/1` validation handshakes also use `X25519`. App traffic stays PQ-only |
 | `HOME_DOJO_NAME` | required | Name of the home dōjō. Upserted at startup as the `dojos` row `home` |
 | `HOME_DOJO_TZ` | required | IANA timezone of the home dōjō, e.g. `America/Los_Angeles`. Checked at startup; sets each session's `local_date` |
+| `COUNT_SINCE` | unset | `YYYY-MM-DD`: first day the counter counts, e.g. the last rank's award date. Unset: the home page shows only the raw total. Malformed `COUNT_*` values stop startup |
+| `COUNT_OFFSET_DAYS` | `0` | Days practiced before the app existed, added to the count. 0–100000; needs `COUNT_SINCE` |
+| `COUNT_TARGET_DAYS` | unset | Target shown as `N / target days`. 1–100000; needs `COUNT_SINCE` |
 | `DB_PATH` | `/data/keiko.db` | SQLite file |
 | `LISTEN_ADDR` | `[::]:8443` | Listen address |
 | `TLS_CERT_PEM`, `TLS_KEY_PEM` | unset | Paths to a static cert and key. If both are set, ACME is off |
@@ -50,7 +54,7 @@ cargo test        # no network; uses an rcgen self-signed cert in place of ACME
 cargo clippy --all-targets -- -D warnings
 ```
 
-The tests check that the key-exchange list is exactly `[X25519MLKEM768]`, that a PQ-only client checks in and gets `200`, that an `X25519`-only client is refused and a `handshake_failures` row is written, that a wrong token gets `401`, the check-in → session rule over TLS (`tests/checkin.rs`), that the ACME classical exception applies only to an exact `acme-tls/1` ALPN, the web auth behavior above (`tests/web_auth.rs`), and the write page (`tests/write.rs`).
+The tests check that the key-exchange list is exactly `[X25519MLKEM768]`, that a PQ-only client checks in and gets `200`, that an `X25519`-only client is refused and a `handshake_failures` row is written, that a wrong token gets `401`, the check-in → session rule over TLS (`tests/checkin.rs`), that the ACME classical exception applies only to an exact `acme-tls/1` ALPN, the web auth behavior above (`tests/web_auth.rs`), the write page (`tests/write.rs`), and the home page and manual log (`tests/home.rs`).
 
 ## Run locally with a self-signed cert
 

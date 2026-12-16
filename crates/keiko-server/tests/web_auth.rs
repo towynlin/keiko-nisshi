@@ -78,7 +78,7 @@ async fn login_sets_strict_cookie_and_grants_access() {
 
     let (status, headers, body) = get_with_cookie(&s, "/", pair).await;
     assert_eq!(status, 200);
-    assert!(body.contains("signed in"));
+    assert!(body.contains("Log practice"));
     assert_eq!(
         header(&headers, "content-security-policy"),
         Some("default-src 'self'")

@@ -263,11 +263,6 @@ pub async fn logout(State(state): State<AppState>, headers: HeaderMap) -> Respon
     ([(header::SET_COOKIE, cookie)], Redirect::to("/login")).into_response()
 }
 
-/// Placeholder home page; later issues replace it.
-pub async fn home(_: User) -> Html<&'static str> {
-    Html("<!doctype html><title>keiko-nisshi</title><p>signed in</p>")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

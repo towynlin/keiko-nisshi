@@ -154,6 +154,24 @@ pub async fn session_days(
         .collect()
 }
 
+/// Ids of the `limit` most recent sessions (as in `recent_sessions`) that have a
+/// non-deleted reflection.
+pub async fn reflected_recent(
+    db: impl SqliteExecutor<'_>,
+    limit: i64,
+) -> Result<Vec<String>, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT DISTINCT session_id FROM entries WHERE kind = ? AND deleted = 0 \
+         AND session_id IN (SELECT id FROM sessions WHERE user_id = ? ORDER BY local_date DESC, \
+         COALESCE(started_at, ended_at) DESC, id DESC LIMIT ?)",
+    )
+    .bind(EntryKind::Reflection.as_str())
+    .bind(USER_ID)
+    .bind(limit)
+    .fetch_all(db)
+    .await
+}
+
 /// A session to insert. `updated_at` is set to now.
 pub struct NewSession<'a> {
     pub dojo_id: &'a str,
