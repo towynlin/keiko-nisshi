@@ -16,6 +16,8 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::{EntryKind, ParseError, SessionType, Source};
 
+pub mod replica;
+
 /// Largest `entries.body` accepted, in bytes.
 pub const MAX_ENTRY_BODY_BYTES: usize = 64 * 1024;
 
@@ -238,6 +240,14 @@ impl Change {
         each_row!(self, r => r.deleted)
     }
 
+    fn set_updated_at(&mut self, t: String) {
+        each_row!(self, r => r.updated_at = t)
+    }
+
+    fn set_deleted(&mut self, d: bool) {
+        each_row!(self, r => r.deleted = d)
+    }
+
     /// The change as compact JSON, fields in declaration order. Used to break
     /// `updated_at` ties so both sides pick the same row.
     pub fn canonical_json(&self) -> String {
@@ -333,6 +343,41 @@ impl Change {
     }
 }
 
+/// A row type of one synced table: converts to and from [`Change`].
+pub trait SyncedRow: Clone + Into<Change> {
+    const TABLE: Table;
+    /// The row inside `c`, if `c` is of this table.
+    fn from_change(c: &Change) -> Option<&Self>;
+}
+
+macro_rules! synced_row {
+    ($($row:ident => $variant:ident),+) => {$(
+        impl From<$row> for Change {
+            fn from(r: $row) -> Change {
+                Change::$variant(r)
+            }
+        }
+        impl SyncedRow for $row {
+            const TABLE: Table = Table::$variant;
+            fn from_change(c: &Change) -> Option<&Self> {
+                match c {
+                    Change::$variant(r) => Some(r),
+                    _ => None,
+                }
+            }
+        }
+    )+};
+}
+
+synced_row!(
+    DojoRow => Dojos,
+    EventRow => Events,
+    SessionRow => Sessions,
+    EntryRow => Entries,
+    RankRow => Ranks,
+    MembershipRow => Memberships
+);
+
 /// Why `Change::validate` rejected a change.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InvalidChange {
@@ -416,6 +461,30 @@ pub fn is_uuid_v7(s: &str) -> bool {
         })
         && b[14] == b'7'
         && matches!(b[19], b'8' | b'9' | b'a' | b'b')
+}
+
+/// A lowercase UUIDv7 from Unix milliseconds and 10 random bytes.
+pub fn uuid_v7(unix_ms: u64, rand: [u8; 10]) -> String {
+    let mut b = [0u8; 16];
+    b[..6].copy_from_slice(&unix_ms.to_be_bytes()[2..]);
+    b[6..].copy_from_slice(&rand);
+    b[6] = 0x70 | (b[6] & 0x0f);
+    b[8] = 0x80 | (b[8] & 0x3f);
+    let mut s = String::with_capacity(36);
+    for (i, byte) in b.iter().enumerate() {
+        if matches!(i, 4 | 6 | 8 | 10) {
+            s.push('-');
+        }
+        s.push_str(&format!("{byte:02x}"));
+    }
+    s
+}
+
+/// Unix milliseconds as a sync timestamp (`YYYY-MM-DDTHH:MM:SS.mmmZ`).
+/// Out-of-range input clamps to the Unix epoch.
+pub fn timestamp_ms(unix_ms: i64) -> String {
+    let t = Timestamp::from_millisecond(unix_ms).unwrap_or(Timestamp::UNIX_EPOCH);
+    format!("{t:.3}")
 }
 
 fn is_dojo_id(s: &str) -> bool {
@@ -528,6 +597,17 @@ mod tests {
                 deleted: true,
             }),
         ]
+    }
+
+    #[test]
+    fn uuid_and_timestamp() {
+        let id = uuid_v7(0x019b_2a3c_4d5e, [0xff; 10]);
+        assert_eq!(id, "019b2a3c-4d5e-7fff-bfff-ffffffffffff");
+        assert!(is_uuid_v7(&id));
+        assert!(is_uuid_v7(&uuid_v7(1, [0; 10])));
+        assert_eq!(timestamp_ms(1_765_908_000_001), "2025-12-16T18:00:00.001Z");
+        assert_eq!(timestamp_ms(0), "1970-01-01T00:00:00.000Z");
+        assert!(is_timestamp(&timestamp_ms(1_765_908_000_000)));
     }
 
     #[test]

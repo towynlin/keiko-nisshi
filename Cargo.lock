@@ -1531,10 +1531,15 @@ name = "keiko-web"
 version = "0.1.0"
 dependencies = [
  "gloo-net",
+ "js-sys",
  "keiko-core",
  "leptos",
  "leptos_router",
  "serde",
+ "serde_json",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
 ]
 
 [[package]]

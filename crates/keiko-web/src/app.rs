@@ -4,12 +4,19 @@ use leptos::prelude::*;
 use leptos_router::components::{Route, Router, Routes};
 use leptos_router::path;
 
+use crate::components::sync_status::SyncStatus;
 use crate::pages;
+use crate::store::Store;
 
 #[component]
 pub fn App() -> impl IntoView {
+    Store::provide();
     view! {
         <Router base="/app">
+            <header class="top">
+                <a href="/app/">"Keiko"</a>
+                <SyncStatus/>
+            </header>
             <main>
                 <Routes fallback=pages::not_found::NotFound>
                     <Route path=path!("/") view=pages::home::Home/>
