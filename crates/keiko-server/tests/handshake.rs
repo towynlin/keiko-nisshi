@@ -147,7 +147,7 @@ async fn pq_client_checks_in() {
     let (status, body) = post_checkin(
         &s,
         TOKEN,
-        r#"{"event":"arrive","device_time":"2026-12-16 18:00","extra":1}"#,
+        r#"{"event":"arrive","device_time":"2026-12-16 18:00"}"#,
     )
     .await;
     assert_eq!(status, 200, "{body}");
@@ -202,6 +202,16 @@ async fn wrong_token_is_401_and_bad_body_is_400() {
     );
     assert_eq!(post_checkin(&s, TOKEN, r#"{"event":"lunch"}"#).await.0, 400);
     assert_eq!(post_checkin(&s, TOKEN, "not json").await.0, 400);
+    let long_time = format!(r#"{{"event":"arrive","device_time":"{}"}}"#, "x".repeat(65));
+    assert_eq!(post_checkin(&s, TOKEN, &long_time).await.0, 400);
+    assert_eq!(
+        post_checkin(&s, TOKEN, r#"{"event":"arrive","x":1}"#)
+            .await
+            .0,
+        400
+    );
+    let huge = format!(r#"{{"event":"arrive","pad":"{}"}}"#, "x".repeat(2000));
+    assert_eq!(post_checkin(&s, TOKEN, &huge).await.0, 413);
     assert_eq!(count(&s.db, "checkin_events").await, 0);
 }
 
