@@ -19,7 +19,7 @@ rustls-acme = { version = "0.15", default-features = false, features = ["aws-lc-
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
-sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "sqlite", "migrate", "macros"] }
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "sqlite", "migrate", "macros"] }
 subtle = "2"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "sync"] }
 tokio-rustls = { version = "0.26", default-features = false, features = ["aws_lc_rs", "logging"] }

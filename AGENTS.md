@@ -12,7 +12,7 @@
 ## Deploy lessons (Fly)
 - TLS is in-app, PQ-only (`X25519MLKEM768`), Fly TCP passthrough. Verified: iOS 27.2.1 Shortcuts and Let's Encrypt validators both negotiate it.
 - After `fly deploy` or switching `ACME_PROD`, wait ~1 min for issuance. Until then handshakes fail with alert 49 (`access_denied`): no cert loaded, not a TLS-policy problem.
-- Runtime image is distroless (no shell): use `fly ssh sftp get /data/keiko.db`, not `fly ssh console`. No WAL file exists (sqlx 0.8 default journal).
+- Runtime image is distroless (no shell): use `fly ssh sftp get /data/keiko.db`, not `fly ssh console`. No WAL file exists (sqlx leaves the default rollback journal).
 - Deployment is IPv6-only; IPv4-only networks can't reach it.
 
 ## Sandbox lessons (cloud sessions)
