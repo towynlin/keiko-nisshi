@@ -3,12 +3,16 @@
 
 mod count;
 mod questions;
+mod rank;
 mod session;
 mod types;
 
 pub use count::{ByType, DayCount, Tally, count_days};
 pub use questions::{QUESTIONS, Question, pick_question};
+pub use rank::{Membership, Org, Progress, RANKS, Rank, Requirement, next_rank, rank_progress};
 pub use session::{
     CheckinEvent, LastSession, REOPEN_WINDOW, SessionAction, local_date, session_action,
 };
-pub use types::{EntryKind, ParseError, SessionType, Source};
+pub use types::{
+    CountMode, CountsFrom, EntryKind, ParseError, RequirementStatus, SessionType, Source,
+};
