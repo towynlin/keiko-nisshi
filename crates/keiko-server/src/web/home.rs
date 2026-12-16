@@ -150,6 +150,7 @@ pub async fn home(_: User, State(state): State<AppState>) -> Response {
                 (intention_view(intention.as_deref()))
                 (log_form(today(&state), None))
                 (recent_view(&recent, &reflected))
+                p { a href="/passkeys" { "Passkeys" } }
                 form method="post" action="/logout" { button { "Sign out" } }
             },
         )
