@@ -1,0 +1,900 @@
+# Glossary (DESIGN §2.5, §6). Keys are ASCII and stable; romaji is modified Hepburn with macrons.
+# Fields: key, kanji (usual written form), kana, romaji, english, optional notes.
+# Mark a reading you're unsure of with notes = "unverified reading".
+
+# Ranks
+
+[[term]]
+key = "kyu"
+kanji = "級"
+kana = "きゅう"
+romaji = "kyū"
+english = "Grade below black belt; counts down to ikkyū"
+
+[[term]]
+key = "dan"
+kanji = "段"
+kana = "だん"
+romaji = "dan"
+english = "Black-belt degree; counts up from shodan"
+
+[[term]]
+key = "gokyu"
+kanji = "五級"
+kana = "ごきゅう"
+romaji = "gokyū"
+english = "5th kyū"
+
+[[term]]
+key = "yonkyu"
+kanji = "四級"
+kana = "よんきゅう"
+romaji = "yonkyū"
+english = "4th kyū"
+
+[[term]]
+key = "sankyu"
+kanji = "三級"
+kana = "さんきゅう"
+romaji = "sankyū"
+english = "3rd kyū"
+
+[[term]]
+key = "nikyu"
+kanji = "二級"
+kana = "にきゅう"
+romaji = "nikyū"
+english = "2nd kyū"
+
+[[term]]
+key = "ikkyu"
+kanji = "一級"
+kana = "いっきゅう"
+romaji = "ikkyū"
+english = "1st kyū (rank; not the technique ikkyō)"
+
+[[term]]
+key = "shodan"
+kanji = "初段"
+kana = "しょだん"
+romaji = "shodan"
+english = "1st dan"
+
+[[term]]
+key = "nidan"
+kanji = "二段"
+kana = "にだん"
+romaji = "nidan"
+english = "2nd dan"
+
+[[term]]
+key = "sandan"
+kanji = "三段"
+kana = "さんだん"
+romaji = "sandan"
+english = "3rd dan"
+
+[[term]]
+key = "yondan"
+kanji = "四段"
+kana = "よんだん"
+romaji = "yondan"
+english = "4th dan"
+notes = "also read yodan (よだん)"
+
+[[term]]
+key = "godan"
+kanji = "五段"
+kana = "ごだん"
+romaji = "godan"
+english = "5th dan"
+
+[[term]]
+key = "rokudan"
+kanji = "六段"
+kana = "ろくだん"
+romaji = "rokudan"
+english = "6th dan"
+
+[[term]]
+key = "nanadan"
+kanji = "七段"
+kana = "ななだん"
+romaji = "nanadan"
+english = "7th dan"
+notes = "also read shichidan (しちだん)"
+
+[[term]]
+key = "hachidan"
+kanji = "八段"
+kana = "はちだん"
+romaji = "hachidan"
+english = "8th dan"
+
+[[term]]
+key = "mudansha"
+kanji = "無段者"
+kana = "むだんしゃ"
+romaji = "mudansha"
+english = "Student below black belt"
+
+[[term]]
+key = "yudansha"
+kanji = "有段者"
+kana = "ゆうだんしゃ"
+romaji = "yūdansha"
+english = "Black-belt holder"
+
+[[term]]
+key = "shinsa"
+kanji = "審査"
+kana = "しんさ"
+romaji = "shinsa"
+english = "Grading examination"
+
+# Dojo and roles
+
+[[term]]
+key = "aikido"
+kanji = "合気道"
+kana = "あいきどう"
+romaji = "aikidō"
+english = "The way of harmonizing ki"
+
+[[term]]
+key = "aikikai"
+kanji = "合気会"
+kana = "あいきかい"
+romaji = "Aikikai"
+english = "Aikikai Foundation, headquartered at Hombu Dōjō"
+
+[[term]]
+key = "honbu"
+kanji = "本部"
+kana = "ほんぶ"
+romaji = "honbu"
+english = "Headquarters dōjō"
+notes = "also spelled hombu"
+
+[[term]]
+key = "dojo"
+kanji = "道場"
+kana = "どうじょう"
+romaji = "dōjō"
+english = "Training hall"
+
+[[term]]
+key = "dojocho"
+kanji = "道場長"
+kana = "どうじょうちょう"
+romaji = "dōjōchō"
+english = "Head of a dōjō"
+
+[[term]]
+key = "kaiso"
+kanji = "開祖"
+kana = "かいそ"
+romaji = "kaiso"
+english = "Founder (Ueshiba Morihei)"
+
+[[term]]
+key = "osensei"
+kanji = "大先生"
+kana = "おおせんせい"
+romaji = "Ō-sensei"
+english = "Great teacher; the founder"
+
+[[term]]
+key = "doshu"
+kanji = "道主"
+kana = "どうしゅ"
+romaji = "dōshu"
+english = "Head of the Aikikai lineage"
+
+[[term]]
+key = "shihan"
+kanji = "師範"
+kana = "しはん"
+romaji = "shihan"
+english = "Master instructor (title)"
+
+[[term]]
+key = "sensei"
+kanji = "先生"
+kana = "せんせい"
+romaji = "sensei"
+english = "Teacher"
+
+[[term]]
+key = "senpai"
+kanji = "先輩"
+kana = "せんぱい"
+romaji = "senpai"
+english = "Senior student"
+notes = "also spelled sempai"
+
+[[term]]
+key = "kohai"
+kanji = "後輩"
+kana = "こうはい"
+romaji = "kōhai"
+english = "Junior student"
+
+[[term]]
+key = "deshi"
+kanji = "弟子"
+kana = "でし"
+romaji = "deshi"
+english = "Student, disciple"
+
+[[term]]
+key = "uchideshi"
+kanji = "内弟子"
+kana = "うちでし"
+romaji = "uchideshi"
+english = "Live-in student"
+
+[[term]]
+key = "uke"
+kanji = "受け"
+kana = "うけ"
+romaji = "uke"
+english = "Partner who attacks and receives the technique"
+
+[[term]]
+key = "nage"
+kanji = "投げ"
+kana = "なげ"
+romaji = "nage"
+english = "Partner who throws; also \"throw\""
+
+[[term]]
+key = "tori"
+kanji = "取り"
+kana = "とり"
+romaji = "tori"
+english = "Partner who performs the technique"
+
+# Training
+
+[[term]]
+key = "keiko"
+kanji = "稽古"
+kana = "けいこ"
+romaji = "keiko"
+english = "Practice, training"
+
+[[term]]
+key = "tsujo-geiko"
+kanji = "通常稽古"
+kana = "つうじょうげいこ"
+romaji = "tsūjō geiko"
+english = "Regular class"
+
+[[term]]
+key = "koshukai"
+kanji = "講習会"
+kana = "こうしゅうかい"
+romaji = "kōshūkai"
+english = "Seminar"
+
+[[term]]
+key = "degeiko"
+kanji = "出稽古"
+kana = "でげいこ"
+romaji = "degeiko"
+english = "Training at another dōjō"
+
+[[term]]
+key = "gasshuku"
+kanji = "合宿"
+kana = "がっしゅく"
+romaji = "gasshuku"
+english = "Training camp, residential seminar"
+
+[[term]]
+key = "kangeiko"
+kanji = "寒稽古"
+kana = "かんげいこ"
+romaji = "kangeiko"
+english = "Midwinter training"
+
+[[term]]
+key = "shochu-geiko"
+kanji = "暑中稽古"
+kana = "しょちゅうげいこ"
+romaji = "shochū geiko"
+english = "Midsummer training"
+
+[[term]]
+key = "enbu"
+kanji = "演武"
+kana = "えんぶ"
+romaji = "enbu"
+english = "Demonstration"
+notes = "also spelled embu"
+
+[[term]]
+key = "keiko-nisshi"
+kanji = "稽古日誌"
+kana = "けいこにっし"
+romaji = "keiko nisshi"
+english = "Training journal"
+
+[[term]]
+key = "shu"
+kanji = "守"
+kana = "しゅ"
+romaji = "shu"
+english = "Protect: follow the form as taught"
+
+[[term]]
+key = "ha"
+kanji = "破"
+kana = "は"
+romaji = "ha"
+english = "Break: adapt and vary the form"
+
+[[term]]
+key = "ri"
+kanji = "離"
+kana = "り"
+romaji = "ri"
+english = "Leave: move beyond the form"
+
+[[term]]
+key = "shuhari"
+kanji = "守破離"
+kana = "しゅはり"
+romaji = "shuhari"
+english = "Three stages of learning: shu, ha, ri"
+
+[[term]]
+key = "furikaeri"
+kanji = "振り返り"
+kana = "ふりかえり"
+romaji = "furikaeri"
+english = "Looking back, review"
+
+[[term]]
+key = "hansei"
+kanji = "反省"
+kana = "はんせい"
+romaji = "hansei"
+english = "Self-reflection"
+
+# Etiquette
+
+[[term]]
+key = "rei"
+kanji = "礼"
+kana = "れい"
+romaji = "rei"
+english = "Bow; courtesy"
+
+[[term]]
+key = "reigi"
+kanji = "礼儀"
+kana = "れいぎ"
+romaji = "reigi"
+english = "Etiquette, manners"
+
+[[term]]
+key = "seiza"
+kanji = "正座"
+kana = "せいざ"
+romaji = "seiza"
+english = "Formal kneeling"
+
+[[term]]
+key = "zarei"
+kanji = "座礼"
+kana = "ざれい"
+romaji = "zarei"
+english = "Kneeling bow"
+
+[[term]]
+key = "ritsurei"
+kanji = "立礼"
+kana = "りつれい"
+romaji = "ritsurei"
+english = "Standing bow"
+
+[[term]]
+key = "mokuso"
+kanji = "黙想"
+kana = "もくそう"
+romaji = "mokusō"
+english = "Silent meditation before or after class"
+
+[[term]]
+key = "kamiza"
+kanji = "上座"
+kana = "かみざ"
+romaji = "kamiza"
+english = "Upper seat; the front of the dōjō"
+
+[[term]]
+key = "shimoza"
+kanji = "下座"
+kana = "しもざ"
+romaji = "shimoza"
+english = "Lower seat; the back of the dōjō"
+
+[[term]]
+key = "shomen"
+kanji = "正面"
+kana = "しょうめん"
+romaji = "shōmen"
+english = "Front of the dōjō; also the front of the head"
+
+[[term]]
+key = "kamidana"
+kanji = "神棚"
+kana = "かみだな"
+romaji = "kamidana"
+english = "Household shrine shelf"
+
+[[term]]
+key = "onegaishimasu"
+kanji = "お願いします"
+kana = "おねがいします"
+romaji = "onegaishimasu"
+english = "Please (said when starting to train with someone)"
+
+[[term]]
+key = "domo-arigato-gozaimashita"
+kanji = "どうもありがとうございました"
+kana = "どうもありがとうございました"
+romaji = "dōmo arigatō gozaimashita"
+english = "Thank you very much (said after training)"
+
+[[term]]
+key = "soji"
+kanji = "掃除"
+kana = "そうじ"
+romaji = "sōji"
+english = "Cleaning the dōjō"
+
+# Equipment
+
+[[term]]
+key = "keikogi"
+kanji = "稽古着"
+kana = "けいこぎ"
+romaji = "keikogi"
+english = "Training uniform"
+
+[[term]]
+key = "dogi"
+kanji = "道着"
+kana = "どうぎ"
+romaji = "dōgi"
+english = "Training uniform"
+
+[[term]]
+key = "hakama"
+kanji = "袴"
+kana = "はかま"
+romaji = "hakama"
+english = "Pleated divided skirt"
+
+[[term]]
+key = "obi"
+kanji = "帯"
+kana = "おび"
+romaji = "obi"
+english = "Belt"
+
+[[term]]
+key = "tatami"
+kanji = "畳"
+kana = "たたみ"
+romaji = "tatami"
+english = "Mat"
+
+[[term]]
+key = "zori"
+kanji = "草履"
+kana = "ぞうり"
+romaji = "zōri"
+english = "Sandals worn off the mat"
+
+[[term]]
+key = "bokken"
+kanji = "木剣"
+kana = "ぼっけん"
+romaji = "bokken"
+english = "Wooden sword"
+
+[[term]]
+key = "jo"
+kanji = "杖"
+kana = "じょう"
+romaji = "jō"
+english = "Wooden staff"
+
+[[term]]
+key = "tanto"
+kanji = "短刀"
+kana = "たんとう"
+romaji = "tantō"
+english = "Knife (wooden, for training)"
+
+# Principles and movement
+
+[[term]]
+key = "ki"
+kanji = "気"
+kana = "き"
+romaji = "ki"
+english = "Energy, spirit"
+
+[[term]]
+key = "kihon"
+kanji = "基本"
+kana = "きほん"
+romaji = "kihon"
+english = "Fundamentals"
+
+[[term]]
+key = "waza"
+kanji = "技"
+kana = "わざ"
+romaji = "waza"
+english = "Technique"
+
+[[term]]
+key = "kamae"
+kanji = "構え"
+kana = "かまえ"
+romaji = "kamae"
+english = "Ready posture"
+
+[[term]]
+key = "hanmi"
+kanji = "半身"
+kana = "はんみ"
+romaji = "hanmi"
+english = "Half-facing stance"
+
+[[term]]
+key = "ai-hanmi"
+kanji = "相半身"
+kana = "あいはんみ"
+romaji = "ai-hanmi"
+english = "Mirror stance: same foot forward as partner"
+
+[[term]]
+key = "gyaku-hanmi"
+kanji = "逆半身"
+kana = "ぎゃくはんみ"
+romaji = "gyaku-hanmi"
+english = "Opposite stance: other foot forward from partner"
+
+[[term]]
+key = "maai"
+kanji = "間合い"
+kana = "まあい"
+romaji = "maai"
+english = "Distance between partners"
+
+[[term]]
+key = "irimi"
+kanji = "入身"
+kana = "いりみ"
+romaji = "irimi"
+english = "Entering"
+
+[[term]]
+key = "tenkan"
+kanji = "転換"
+kana = "てんかん"
+romaji = "tenkan"
+english = "Turning"
+
+[[term]]
+key = "tai-no-henko"
+kanji = "体の変更"
+kana = "たいのへんこう"
+romaji = "tai no henkō"
+english = "Basic blending and turning exercise"
+
+[[term]]
+key = "kokyu"
+kanji = "呼吸"
+kana = "こきゅう"
+romaji = "kokyū"
+english = "Breath; breath power"
+
+[[term]]
+key = "kokyuho"
+kanji = "呼吸法"
+kana = "こきゅうほう"
+romaji = "kokyūhō"
+english = "Breath-power exercise"
+
+[[term]]
+key = "zanshin"
+kanji = "残心"
+kana = "ざんしん"
+romaji = "zanshin"
+english = "Remaining awareness after a technique"
+
+[[term]]
+key = "atemi"
+kanji = "当身"
+kana = "あてみ"
+romaji = "atemi"
+english = "Strike to the body"
+
+[[term]]
+key = "omote"
+kanji = "表"
+kana = "おもて"
+romaji = "omote"
+english = "Front version of a technique, entering in front of uke"
+
+[[term]]
+key = "ura"
+kanji = "裏"
+kana = "うら"
+romaji = "ura"
+english = "Back version of a technique, turning behind uke"
+
+[[term]]
+key = "ukemi"
+kanji = "受身"
+kana = "うけみ"
+romaji = "ukemi"
+english = "Receiving a technique; falling"
+
+[[term]]
+key = "mae-ukemi"
+kanji = "前受身"
+kana = "まえうけみ"
+romaji = "mae ukemi"
+english = "Forward roll"
+
+[[term]]
+key = "ushiro-ukemi"
+kanji = "後ろ受身"
+kana = "うしろうけみ"
+romaji = "ushiro ukemi"
+english = "Backward roll"
+
+[[term]]
+key = "tobi-ukemi"
+kanji = "飛び受身"
+kana = "とびうけみ"
+romaji = "tobi ukemi"
+english = "High breakfall"
+
+[[term]]
+key = "shikko"
+kanji = "膝行"
+kana = "しっこう"
+romaji = "shikkō"
+english = "Knee walking"
+
+[[term]]
+key = "suwari-waza"
+kanji = "座り技"
+kana = "すわりわざ"
+romaji = "suwari waza"
+english = "Techniques with both partners kneeling"
+
+[[term]]
+key = "hanmi-handachi"
+kanji = "半身半立ち"
+kana = "はんみはんだち"
+romaji = "hanmi handachi"
+english = "Nage kneeling, uke standing"
+
+[[term]]
+key = "tachi-waza"
+kanji = "立ち技"
+kana = "たちわざ"
+romaji = "tachi waza"
+english = "Standing techniques"
+
+[[term]]
+key = "ushiro-waza"
+kanji = "後ろ技"
+kana = "うしろわざ"
+romaji = "ushiro waza"
+english = "Techniques against attacks from behind"
+
+[[term]]
+key = "jiyu-waza"
+kanji = "自由技"
+kana = "じゆうわざ"
+romaji = "jiyū waza"
+english = "Freestyle techniques against a set attack"
+
+[[term]]
+key = "randori"
+kanji = "乱取り"
+kana = "らんどり"
+romaji = "randori"
+english = "Free practice against multiple attackers"
+
+# Attacks
+
+[[term]]
+key = "katatedori"
+kanji = "片手取り"
+kana = "かたてどり"
+romaji = "katatedori"
+english = "One-hand wrist grab"
+
+[[term]]
+key = "ryotedori"
+kanji = "両手取り"
+kana = "りょうてどり"
+romaji = "ryōtedori"
+english = "Two-hand grab of both wrists"
+
+[[term]]
+key = "morotedori"
+kanji = "諸手取り"
+kana = "もろてどり"
+romaji = "morotedori"
+english = "Two hands grabbing one wrist"
+
+[[term]]
+key = "katadori"
+kanji = "肩取り"
+kana = "かたどり"
+romaji = "katadori"
+english = "Shoulder grab"
+
+[[term]]
+key = "munadori"
+kanji = "胸取り"
+kana = "むなどり"
+romaji = "munadori"
+english = "Lapel grab"
+
+[[term]]
+key = "shomenuchi"
+kanji = "正面打ち"
+kana = "しょうめんうち"
+romaji = "shōmen-uchi"
+english = "Overhead strike to the front of the head"
+
+[[term]]
+key = "yokomenuchi"
+kanji = "横面打ち"
+kana = "よこめんうち"
+romaji = "yokomen-uchi"
+english = "Diagonal strike to the side of the head"
+
+[[term]]
+key = "tsuki"
+kanji = "突き"
+kana = "つき"
+romaji = "tsuki"
+english = "Thrust, punch"
+
+[[term]]
+key = "ushiro-ryotedori"
+kanji = "後ろ両手取り"
+kana = "うしろりょうてどり"
+romaji = "ushiro ryōtedori"
+english = "Both wrists grabbed from behind"
+
+[[term]]
+key = "katadori-menuchi"
+kanji = "肩取り面打ち"
+kana = "かたどりめんうち"
+romaji = "katadori men-uchi"
+english = "Shoulder grab followed by a strike"
+
+# Techniques
+
+[[term]]
+key = "ikkyo"
+kanji = "一教"
+kana = "いっきょう"
+romaji = "ikkyō"
+english = "First teaching: arm pin (technique; not the rank ikkyū)"
+
+[[term]]
+key = "nikyo"
+kanji = "二教"
+kana = "にきょう"
+romaji = "nikyō"
+english = "Second teaching: wrist lock"
+
+[[term]]
+key = "sankyo"
+kanji = "三教"
+kana = "さんきょう"
+romaji = "sankyō"
+english = "Third teaching: twisting wrist lock"
+
+[[term]]
+key = "yonkyo"
+kanji = "四教"
+kana = "よんきょう"
+romaji = "yonkyō"
+english = "Fourth teaching: forearm pressure point pin"
+
+[[term]]
+key = "gokyo"
+kanji = "五教"
+kana = "ごきょう"
+romaji = "gokyō"
+english = "Fifth teaching: arm pin, used against a knife"
+
+[[term]]
+key = "shihonage"
+kanji = "四方投げ"
+kana = "しほうなげ"
+romaji = "shihōnage"
+english = "Four-direction throw"
+
+[[term]]
+key = "iriminage"
+kanji = "入身投げ"
+kana = "いりみなげ"
+romaji = "iriminage"
+english = "Entering throw"
+
+[[term]]
+key = "kotegaeshi"
+kanji = "小手返し"
+kana = "こてがえし"
+romaji = "kotegaeshi"
+english = "Wrist-turn throw"
+
+[[term]]
+key = "kaitennage"
+kanji = "回転投げ"
+kana = "かいてんなげ"
+romaji = "kaitennage"
+english = "Rotary throw"
+
+[[term]]
+key = "tenchinage"
+kanji = "天地投げ"
+kana = "てんちなげ"
+romaji = "tenchinage"
+english = "Heaven-and-earth throw"
+
+[[term]]
+key = "kokyunage"
+kanji = "呼吸投げ"
+kana = "こきゅうなげ"
+romaji = "kokyūnage"
+english = "Breath throw"
+
+[[term]]
+key = "koshinage"
+kanji = "腰投げ"
+kana = "こしなげ"
+romaji = "koshinage"
+english = "Hip throw"
+
+[[term]]
+key = "jujinage"
+kanji = "十字投げ"
+kana = "じゅうじなげ"
+romaji = "jūjinage"
+english = "Crossed-arms throw"
+
+[[term]]
+key = "udekimenage"
+kanji = "腕極め投げ"
+kana = "うできめなげ"
+romaji = "udekimenage"
+english = "Arm-lock throw"
+notes = "kanji also written 腕決め投げ"
+
+[[term]]
+key = "sumiotoshi"
+kanji = "隅落とし"
+kana = "すみおとし"
+romaji = "sumiotoshi"
+english = "Corner drop"

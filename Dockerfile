@@ -20,6 +20,7 @@ ENV PATH=/root/.cargo/bin:$PATH
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY crates ./crates
+COPY seed ./seed
 RUN cd crates/keiko-web && trunk build --release --locked
 
 # Build on Wolfi so glibc matches the runtime image. Chainguard images are
@@ -30,6 +31,7 @@ COPY --chown=nonroot:nonroot Cargo.toml Cargo.lock ./
 COPY --chown=nonroot:nonroot crates ./crates
 # build.rs embeds the bundle into the binary.
 COPY --from=web --chown=nonroot:nonroot /src/crates/keiko-web/dist ./crates/keiko-web/dist
+COPY --chown=nonroot:nonroot seed ./seed
 RUN cargo build --release --locked -p keiko-server
 
 # Runtime: Wolfi glibc + libgcc. No shell, no package manager.

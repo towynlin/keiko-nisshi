@@ -8,3 +8,8 @@ description = "Pure domain logic: check-in session rule, day counter, question p
 
 [dependencies]
 jiff = { version = "1.1", default-features = false, features = ["std", "tzdb-bundle-always"] }
+serde = { version = "1", default-features = false, features = ["derive", "std"] }
+serde_json = "1"
+
+[build-dependencies]
+toml = "1.2"
