@@ -1,4 +1,6 @@
-//! keiko-server PQC spike: a PQ-only TLS check-in endpoint for iOS Shortcuts.
+//! keiko-nisshi server: PQ-only TLS (`X25519MLKEM768`), check-ins from iOS
+//! Shortcuts that become training sessions, and server-rendered web pages
+//! (login, home, write) over SQLite.
 
 pub mod app;
 pub mod auth;

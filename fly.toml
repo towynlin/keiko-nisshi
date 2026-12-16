@@ -16,6 +16,10 @@ primary_region = 'sjc'
   DB_PATH = '/data/keiko.db'
   LISTEN_ADDR = '[::]:8443'
   RUST_LOG = 'info'
+  # Optional day counter. Public here; use `fly secrets` to keep them private.
+  # COUNT_SINCE = 'YYYY-MM-DD'
+  # COUNT_OFFSET_DAYS = '0'
+  # COUNT_TARGET_DAYS = '300'
 
 [[mounts]]
   source = 'data'

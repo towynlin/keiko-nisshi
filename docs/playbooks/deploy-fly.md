@@ -10,6 +10,8 @@ generated: { by: "agent:claude-code", at: "2026-12-16T06:00:00Z" }
 
 - TLS terminates in the app, PQ-only (`X25519MLKEM768`), behind Fly TCP passthrough ([ADR 0001](../adr/0001-hosting.md)). `crates/repo-checks` (run by `cargo test`) keeps `fly.toml` that way. iOS 27.2.1 Shortcuts and the Let's Encrypt validators both negotiate it.
 - After `fly deploy` or switching `ACME_PROD`, wait about a minute for issuance. Until then, handshakes fail with alert 49 (`access_denied`): no certificate is loaded yet. That's not a TLS-policy problem.
+- The server refuses to start if a required variable (`INGEST_TOKEN_SHA256`, `LOGIN_TOKEN_SHA256`, `LINK_KEY`, `DOMAIN`, `HOME_DOJO_NAME`, `HOME_DOJO_TZ`) is missing or malformed, or if a `COUNT_*` value is malformed. Set new ones with `fly secrets set --stage`, then `fly deploy`, so the running machine never restarts half-configured. Steps are in the [server README](../../crates/keiko-server/README.md#deploy-to-fly).
+- After deploying, set up the phone: [Shortcuts and Safari sign-in](../../shortcuts/README.md).
 - The runtime image has no shell. Use `fly ssh sftp get /data/keiko.db`, not `fly ssh console`. There's no `-wal` file, because sqlx leaves the default rollback journal.
 - The deployment is IPv6-only, so IPv4-only networks can't reach it.
 - `scripts/check-pq.sh` needs OpenSSL 3.5 or later.

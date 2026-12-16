@@ -4,7 +4,7 @@ version = "0.0.1"
 edition.workspace = true
 license.workspace = true
 publish = false
-description = "Spike: PQ-only TLS check-in endpoint for iOS Shortcuts."
+description = "keiko-nisshi server: PQ-only TLS, Shortcuts check-ins, and server-rendered journal pages."
 
 [dependencies]
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "form", "query"] }

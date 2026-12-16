@@ -76,7 +76,7 @@ fn acme_cert() -> CertSource {
     CertSource::Acme(resolver)
 }
 
-/// uid/gid of the distroless `nonroot` user.
+/// uid/gid of the Chainguard runtime image's `nonroot` user.
 const NONROOT: u32 = 65532;
 
 /// The runtime image starts as root only because Fly mounts volumes root-owned.

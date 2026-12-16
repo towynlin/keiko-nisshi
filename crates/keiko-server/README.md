@@ -1,11 +1,8 @@
-# keiko-server: PQC spike
+# keiko-server
 
-A disposable spike (issue #1) that answers two questions with real data:
+The keiko-nisshi server. It terminates PQ-only TLS (`X25519MLKEM768`), takes check-ins from iOS Shortcuts, turns them into training sessions in SQLite, and serves the login, home and write pages. Shortcut setup is in [`shortcuts/`](../../shortcuts/README.md).
 
-1. Can iOS Shortcuts reach a server that offers **only** the hybrid post-quantum key exchange `X25519MLKEM768`?
-2. How reliable are Shortcuts' *Arrive/Leave* geofence automations?
-
-It has one endpoint that appends raw check-in events to SQLite, and it records the TLS group each connection negotiated. Failed handshakes are recorded too, with what the client offered.
+It began as the PQC spike for issue #1, which showed that iOS Shortcuts and Let's Encrypt both negotiate `X25519MLKEM768`. Failed handshakes are still recorded with what the client offered.
 
 ## What it does
 
@@ -89,9 +86,9 @@ fly volumes create data --size 1
 fly ips allocate-v4
 # Point DOMAIN at the app: A/AAAA records of a custom domain, or <app>.fly.dev.
 
-TOKEN=$(openssl rand -hex 32)          # put this in the Shortcut; don't store it on the server
-LOGIN=$(openssl rand -hex 32)          # keep in a password manager; don't store it on the server
-fly secrets set \
+TOKEN=$(openssl rand -hex 32)          # put this in the Shortcuts; don't store it on the server
+LOGIN=$(openssl rand -hex 32)          # keep in a password manager; paste into /login once
+fly secrets set --stage \
   INGEST_TOKEN_SHA256=$(printf %s "$TOKEN" | sha256sum | cut -d' ' -f1) \
   LOGIN_TOKEN_SHA256=$(printf %s "$LOGIN" | sha256sum | cut -d' ' -f1) \
   LINK_KEY=$(openssl rand -hex 32) \
@@ -101,6 +98,10 @@ fly secrets set \
 fly deploy
 fly logs                               # look for an "acme" log line with event DeployedNewCert
 ```
+
+`--stage` defers the restart to `fly deploy`. The server refuses to start if a required variable is missing or malformed, so stage them all before deploying. Optional `COUNT_*` values can go in `fly secrets` too, or in `fly.toml` `[env]` (commented examples there) if you don't mind them being public. Rotating `LINK_KEY` invalidates outstanding write links.
+
+Then set up the Shortcuts and sign in once: [`shortcuts/README.md`](../../shortcuts/README.md).
 
 After staging issuance works, set `ACME_PROD = "true"` in `fly.toml` and run `fly deploy` again. The cache on the volume keeps restarts from re-issuing.
 
@@ -141,20 +142,9 @@ sqlite3 keiko.db 'select kx_group, tls_version, cipher_suite, count(*) from chec
 
 # Failed handshakes and what the client offered
 sqlite3 keiko.db 'select at, sni, alpn, offered_groups, error from handshake_failures order by at desc limit 20'
+
+# Sessions and reflections
+sqlite3 keiko.db "select s.local_date, s.source, e.kind, e.body from sessions s left join entries e on e.session_id = s.id and not e.deleted order by s.local_date desc limit 20"
 ```
 
 The JSON logs (`fly logs`) carry the same handshake-failure details, plus offered cipher suites.
-
-## Shortcut setup
-
-1. Shortcuts → **Automation** → **+** → **Arrive** → choose the dōjō and set the radius to **at least 150 m** → **Run Immediately**.
-2. Add **Get Contents of URL**:
-   - URL: `https://checkin.example.com/api/checkin`
-   - Method: **POST**
-   - Headers: `Authorization` = `Bearer <token>`
-   - Request Body: **JSON**, with `event` (Text) = `arrive` and `device_time` (Text) = the **Current Date** variable
-3. Add **Get Dictionary Value** `message` from **Contents of URL**, then **Show Notification** with it.
-4. Repeat for **Leave** with `event` = `leave`.
-5. Don't set this up while standing inside the geofence: automations fire only when you cross the boundary.
-
-Then train normally for 1–2 weeks and keep a plain list of the classes you actually attended, to compare with `checkin_events`.

@@ -5,8 +5,8 @@
 > **稽古** (けいこ, *keiko*) — practice; literally "studying the old."
 > **日誌** (にっし, *nisshi*) — a daily log.
 
-Status: **design phase** — see [`docs/DESIGN.md`](docs/DESIGN.md).
-A post-quantum TLS spike lives in [`crates/keiko-server`](crates/keiko-server/README.md).
+Status: **M1, the loop** — see [`docs/DESIGN.md`](docs/DESIGN.md) and the [M1 plan](docs/plans/m1.md).
+The server is [`crates/keiko-server`](crates/keiko-server/README.md); phone setup is in [`shortcuts/`](shortcuts/README.md).
 
 ---
 
