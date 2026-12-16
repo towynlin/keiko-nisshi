@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use axum::body::Bytes;
-use axum::extract::{Extension, State};
+use axum::extract::{DefaultBodyLimit, Extension, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -60,7 +60,10 @@ impl RateLimiter {
 pub fn router(state: AppState) -> Router {
     Router::new()
         .route("/healthz", get(|| async { "ok" }))
-        .route("/api/checkin", post(checkin))
+        .route(
+            "/api/checkin",
+            post(checkin).layer(DefaultBodyLimit::max(MAX_BODY_BYTES)),
+        )
         .with_state(state)
 }
 
@@ -82,7 +85,13 @@ impl Event {
     }
 }
 
-/// Unknown fields are accepted and ignored.
+/// Larger request bodies get `413` before they're read.
+pub const MAX_BODY_BYTES: usize = 1024;
+/// Longer `device_time` values get `400`.
+pub const MAX_DEVICE_TIME_CHARS: usize = 64;
+
+/// Unknown fields are accepted and ignored, so Shortcut edits don't break check-ins.
+/// No containers or polymorphic types: size is bounded by `MAX_BODY_BYTES`.
 #[derive(Deserialize)]
 struct CheckinBody {
     event: Event,
@@ -121,9 +130,19 @@ async fn checkin(
     if !authorized(&headers, &state.ingest_token_sha256) {
         return error(StatusCode::UNAUTHORIZED, "unauthorized");
     }
+    if body.len() > MAX_BODY_BYTES {
+        return error(StatusCode::PAYLOAD_TOO_LARGE, "payload too large");
+    }
     let Ok(body) = serde_json::from_slice::<CheckinBody>(&body) else {
         return error(StatusCode::BAD_REQUEST, "bad request");
     };
+    if body
+        .device_time
+        .as_ref()
+        .is_some_and(|t| t.chars().count() > MAX_DEVICE_TIME_CHARS)
+    {
+        return error(StatusCode::BAD_REQUEST, "bad request");
+    }
     let id = uuid::Uuid::now_v7().to_string();
     let user_agent = headers
         .get(header::USER_AGENT)

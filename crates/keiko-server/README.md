@@ -11,7 +11,7 @@ It has one endpoint that appends raw check-in events to SQLite, and it records t
 
 - **TLS:** rustls (aws-lc-rs) terminates TLS 1.3 in the app. The key-exchange list is exactly `[X25519MLKEM768]` (`tls::server_kx_groups`). Classical-only clients fail the handshake.
 - **Certificates:** Let's Encrypt via ACME TLS-ALPN-01 on 443 (`rustls-acme`), cached in `/data/acme`. Staging by default. A static PEM cert can be used instead for local runs.
-- **`POST /api/checkin`:** needs `Authorization: Bearer <token>`. The server holds only the token's SHA-256 and compares in constant time. Body: `{"event": "arrive" | "leave" | "manual", "device_time": "<optional string>"}`; unknown fields are ignored. Response: `{"ok": true, "id": "<uuid>", "kx_group": "X25519MLKEM768"}`. Errors: `401` bad token, `400` bad body, `429` over 30 requests/minute (global).
+- **`POST /api/checkin`:** needs `Authorization: Bearer <token>`. The server holds only the token's SHA-256 and compares in constant time. Body: `{"event": "arrive" | "leave" | "manual", "device_time": "<optional string>"}`; unknown fields are ignored. Response: `{"ok": true, "id": "<uuid>", "kx_group": "X25519MLKEM768"}`. Errors: `401` bad token, `400` bad body or `device_time` over 64 chars, `413` body over 1 KiB, `429` over 30 requests/minute (global).
 - **`GET /healthz`:** returns `ok`, unauthenticated.
 - **Logs:** JSON lines on stdout. Every handshake failure logs SNI, offered ALPN, offered cipher suites and offered named groups, and writes a `handshake_failures` row. Client IPs are never stored.
 
