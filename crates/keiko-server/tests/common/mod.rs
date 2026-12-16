@@ -1,7 +1,7 @@
 //! Shared TLS test harness: a self-signed rcgen cert in place of ACME.
 #![allow(dead_code)]
 
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
 use axum::Router;
@@ -19,7 +19,12 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio_rustls::TlsConnector;
 
 pub const LOGIN_TOKEN: &str = "test-login-token-not-a-secret";
-pub const LINK_KEY: [u8; 32] = [42; 32];
+/// Random per test process.
+pub static LINK_KEY: LazyLock<[u8; 32]> = LazyLock::new(|| {
+    let mut k = [0u8; 32];
+    getrandom::fill(&mut k).unwrap();
+    k
+});
 pub const ORIGIN: &str = "https://localhost";
 
 pub const TOKEN: &str = "test-token-not-a-secret";
@@ -65,7 +70,7 @@ pub async fn start_with(acme: AcmeChallenge, extra: Router<AppState>) -> Server 
         limiter: Arc::new(RateLimiter::new(30, Duration::from_secs(60))),
         login_token_sha256: Sha256::digest(LOGIN_TOKEN).into(),
         login_limiter: Arc::new(RateLimiter::new(30, Duration::from_secs(60))),
-        link_key: LinkKey::new(LINK_KEY),
+        link_key: LinkKey::new(*LINK_KEY),
         origin: ORIGIN.into(),
     };
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

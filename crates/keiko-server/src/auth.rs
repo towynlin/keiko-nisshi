@@ -272,31 +272,32 @@ pub async fn home(_: User) -> Html<&'static str> {
 mod tests {
     use super::*;
 
-    fn key() -> LinkKey {
-        LinkKey::new([7; 32])
+    fn random_key() -> [u8; 32] {
+        let mut k = [0u8; 32];
+        getrandom::fill(&mut k).unwrap();
+        k
     }
 
     #[test]
     fn link_signature_binds_session_and_expiry() {
+        let (k, other) = (random_key(), random_key());
+        assert_ne!(k, other);
+        let key = || LinkKey::new(k);
         let exp = (Timestamp::now() + SignedDuration::from_hours(1)).as_second();
         let sig = sign_link(&key(), "abc", exp);
         assert!(verify_link(&key(), "abc", exp, &sig));
         assert!(!verify_link(&key(), "abd", exp, &sig));
         assert!(!verify_link(&key(), "abc", exp + 1, &sig));
-        assert!(!verify_link(&LinkKey::new([8; 32]), "abc", exp, &sig));
+        assert!(!verify_link(&LinkKey::new(other), "abc", exp, &sig));
         assert!(!verify_link(&key(), "abc", exp, "zz"));
         assert!(!verify_link(&key(), "abc", exp, &sig[..62]));
     }
 
     #[test]
     fn expired_link_fails() {
+        let key = LinkKey::new(random_key());
         let exp = Timestamp::now().as_second() - 1;
-        assert!(!verify_link(
-            &key(),
-            "abc",
-            exp,
-            &sign_link(&key(), "abc", exp)
-        ));
+        assert!(!verify_link(&key, "abc", exp, &sign_link(&key, "abc", exp)));
     }
 
     #[test]

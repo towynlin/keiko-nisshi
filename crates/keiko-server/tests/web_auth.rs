@@ -184,7 +184,7 @@ async fn cross_origin_post_is_403() {
 #[tokio::test]
 async fn signed_link_grants_only_its_session() {
     let s = start().await;
-    let key = LinkKey::new(LINK_KEY);
+    let key = LinkKey::new(*LINK_KEY);
     let q = link_query(&key, "s1");
 
     let (status, headers, body) = request(&s, &format!("GET /test/s1?{q} HTTP/1.1"), "").await;
