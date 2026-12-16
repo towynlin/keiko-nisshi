@@ -5,8 +5,9 @@ mod common;
 use axum::Router;
 use common::{LOGIN_TOKEN, ORIGIN, Server, request, start_with_count};
 use jiff::civil::date;
+use keiko_core::sync::HOME_DOJO_ID;
 use keiko_core::{SessionType, Source};
-use keiko_server::store::{self, HOME_DOJO_ID, NewMembership, NewRank, NewSession};
+use keiko_server::store::{self, NewMembership, NewRank, NewSession};
 use keiko_server::tls::AcmeChallenge;
 use keiko_server::web::home::CountConfig;
 use keiko_server::{migrate, seed};
@@ -230,7 +231,8 @@ async fn migration_0004_applies_after_0005() {
     std::fs::create_dir(&tmp).unwrap();
     for e in std::fs::read_dir(&src).unwrap() {
         let p = e.unwrap().path();
-        if !p.file_name().unwrap().to_string_lossy().starts_with("0004") {
+        let name = p.file_name().unwrap().to_string_lossy().into_owned();
+        if !name.starts_with("0004") && name.as_str() < "0006" {
             std::fs::copy(&p, tmp.join(p.file_name().unwrap())).unwrap();
         }
     }

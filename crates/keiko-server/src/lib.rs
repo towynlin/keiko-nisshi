@@ -8,6 +8,7 @@ pub mod ranks;
 pub mod seed;
 pub mod server;
 pub mod store;
+pub mod sync;
 pub mod tls;
 pub mod web;
 pub mod web_app;

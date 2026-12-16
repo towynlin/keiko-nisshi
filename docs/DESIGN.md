@@ -82,7 +82,9 @@ CREATE TABLE dojos (
   city        TEXT,
   timezone    TEXT NOT NULL,            -- IANA, e.g. 'America/Los_Angeles'
   is_home     BOOLEAN NOT NULL DEFAULT 0,
-  lat REAL, lon REAL, radius_m INTEGER  -- home dōjō geofence only
+  lat REAL, lon REAL, radius_m INTEGER, -- home dōjō geofence only
+  updated_at  TIMESTAMP NOT NULL,       -- sync
+  deleted     BOOLEAN NOT NULL DEFAULT 0
 );
 
 CREATE TABLE events (                   -- 講習会 kōshūkai, 合宿 gasshuku
@@ -91,7 +93,9 @@ CREATE TABLE events (                   -- 講習会 kōshūkai, 合宿 gasshuku
   dojo_id     TEXT REFERENCES dojos(id),
   instructor  TEXT,
   starts_on   DATE NOT NULL,
-  ends_on     DATE NOT NULL
+  ends_on     DATE NOT NULL,
+  updated_at  TIMESTAMP NOT NULL,       -- sync
+  deleted     BOOLEAN NOT NULL DEFAULT 0
 );
 
 CREATE TABLE organizations (
@@ -148,7 +152,8 @@ CREATE TABLE sessions (
   source      TEXT NOT NULL,            -- 'arrive' | 'leave' | 'nfc' | 'manual' | 'backfill'
   started_at  TIMESTAMP,
   ended_at    TIMESTAMP,
-  updated_at  TIMESTAMP NOT NULL
+  updated_at  TIMESTAMP NOT NULL,
+  deleted     BOOLEAN NOT NULL DEFAULT 0
 );
 
 CREATE TABLE entries (
@@ -202,7 +207,7 @@ All types count by default. The UI breaks the total down by type (e.g. "212 days
 
 - Client writes to IndexedDB first; service worker caches the app shell.
 - IDs are UUIDv7 generated client-side — no server round-trip to create.
-- Sync: `POST /api/sync { since, changes[] }` → server applies last-write-wins by `updated_at`, returns changes since cursor.
+- Sync: `POST /api/sync { since, changes[] }` → server applies last-write-wins by `updated_at`, returns changes since cursor. The cursor is a position in the server's `change_log`, which triggers append to on every write of a synced table.
 - Conflicts are rare by construction (single user, append-mostly). Deletes are tombstones.
 - Server is source of truth; iOS may evict PWA storage, so unsynced-change count is visible in the UI.
 
