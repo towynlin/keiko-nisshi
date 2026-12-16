@@ -1138,6 +1138,7 @@ dependencies = [
  "jiff",
  "serde",
  "serde_json",
+ "toml",
 ]
 
 [[package]]
