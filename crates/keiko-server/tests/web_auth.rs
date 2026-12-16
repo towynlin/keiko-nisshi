@@ -4,8 +4,8 @@ mod common;
 
 use axum::Router;
 use axum::routing::get;
-use chrono::Utc;
 use common::{LINK_KEY, LOGIN_TOKEN, ORIGIN, Server, TOKEN, request, start_with};
+use jiff::{SignedDuration, Timestamp};
 use keiko_server::app::AppState;
 use keiko_server::auth::{LinkKey, SessionAccess, link_query, sign_link};
 use keiko_server::tls::AcmeChallenge;
@@ -200,7 +200,7 @@ async fn signed_link_grants_only_its_session() {
         403
     );
     // Tampered expiry and signature.
-    let exp = (Utc::now() + chrono::Duration::days(1)).timestamp();
+    let exp = (Timestamp::now() + SignedDuration::from_hours(24)).as_second();
     let sig = sign_link(&key, "s1", exp);
     let path = format!("GET /test/s1?exp={}&sig={sig} HTTP/1.1", exp + 1);
     assert_eq!(request(&s, &path, "").await.0, 403);
@@ -212,7 +212,7 @@ async fn signed_link_grants_only_its_session() {
     );
     assert_eq!(request(&s, &path, "").await.0, 403);
     // Expired.
-    let past = Utc::now().timestamp() - 60;
+    let past = Timestamp::now().as_second() - 60;
     let path = format!(
         "GET /test/s1?exp={past}&sig={} HTTP/1.1",
         sign_link(&key, "s1", past)

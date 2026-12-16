@@ -6,18 +6,19 @@ use axum::http::request::Parts;
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::middleware::Next;
 use axum::response::{Html, IntoResponse, Redirect, Response};
-use chrono::{DateTime, Duration, Utc};
 use hmac::{Hmac, KeyInit, Mac};
+use jiff::{SignedDuration, Timestamp};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
 
 use crate::app::AppState;
+use crate::rfc3339;
 
 /// `__Host-` makes browsers require `Secure`, `Path=/` and no `Domain`.
 pub const COOKIE_NAME: &str = "__Host-keiko_session";
-pub const SESSION_LIFETIME: Duration = Duration::days(30);
-pub const LINK_LIFETIME: Duration = Duration::days(7);
+pub const SESSION_LIFETIME: SignedDuration = SignedDuration::from_hours(30 * 24);
+pub const LINK_LIFETIME: SignedDuration = SignedDuration::from_hours(7 * 24);
 /// Domain separation for the signed-link HMAC input.
 const LINK_TAG: &[u8] = b"keiko-nisshi link v1\0";
 
@@ -49,7 +50,7 @@ pub fn sign_link(key: &LinkKey, session_id: &str, expires_at: i64) -> String {
 /// True if `sig` is valid for exactly this session and `expires_at` is in the future.
 /// The signature is compared in constant time.
 pub fn verify_link(key: &LinkKey, session_id: &str, expires_at: i64, sig: &str) -> bool {
-    if expires_at <= Utc::now().timestamp() {
+    if expires_at <= Timestamp::now().as_second() {
         return false;
     }
     let Ok(sig) = hex::decode(sig) else {
@@ -60,16 +61,12 @@ pub fn verify_link(key: &LinkKey, session_id: &str, expires_at: i64, sig: &str) 
 
 /// Query string (`exp=…&sig=…`) granting access to one session for `LINK_LIFETIME`.
 pub fn link_query(key: &LinkKey, session_id: &str) -> String {
-    let exp = (Utc::now() + LINK_LIFETIME).timestamp();
+    let exp = (Timestamp::now() + LINK_LIFETIME).as_second();
     format!("exp={exp}&sig={}", sign_link(key, session_id, exp))
 }
 
 pub fn sha256(data: &[u8]) -> [u8; 32] {
     Sha256::digest(data).into()
-}
-
-fn rfc3339(t: DateTime<Utc>) -> String {
-    t.to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
 }
 
 fn session_cookie(headers: &HeaderMap) -> Option<&str> {
@@ -96,7 +93,7 @@ async fn has_valid_session(state: &AppState, headers: &HeaderMap) -> Result<bool
     let found: Option<i64> =
         sqlx::query_scalar("SELECT 1 FROM web_sessions WHERE id_sha256 = ? AND expires_at > ?")
             .bind(hex::encode(sha256(value.as_bytes())))
-            .bind(rfc3339(Utc::now()))
+            .bind(rfc3339(Timestamp::now()))
             .fetch_optional(&state.db)
             .await
             .map_err(internal_error)?;
@@ -220,7 +217,7 @@ pub async fn login(State(state): State<AppState>, Form(form): Form<LoginForm>) -
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     }
     let value = hex::encode(secret);
-    let now = Utc::now();
+    let now = Timestamp::now();
     let mut tx = match state.db.begin().await {
         Ok(tx) => tx,
         Err(e) => return internal_error(e),
@@ -247,7 +244,7 @@ pub async fn login(State(state): State<AppState>, Form(form): Form<LoginForm>) -
     tracing::info!("web login");
     let cookie = format!(
         "{COOKIE_NAME}={value}; Max-Age={}; Path=/; Secure; HttpOnly; SameSite=Strict",
-        SESSION_LIFETIME.num_seconds()
+        SESSION_LIFETIME.as_secs()
     );
     ([(header::SET_COOKIE, cookie)], Redirect::to("/")).into_response()
 }
@@ -281,7 +278,7 @@ mod tests {
 
     #[test]
     fn link_signature_binds_session_and_expiry() {
-        let exp = (Utc::now() + Duration::hours(1)).timestamp();
+        let exp = (Timestamp::now() + SignedDuration::from_hours(1)).as_second();
         let sig = sign_link(&key(), "abc", exp);
         assert!(verify_link(&key(), "abc", exp, &sig));
         assert!(!verify_link(&key(), "abd", exp, &sig));
@@ -293,7 +290,7 @@ mod tests {
 
     #[test]
     fn expired_link_fails() {
-        let exp = Utc::now().timestamp() - 1;
+        let exp = Timestamp::now().as_second() - 1;
         assert!(!verify_link(
             &key(),
             "abc",
