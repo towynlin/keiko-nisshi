@@ -1,6 +1,7 @@
 # Directory Update Log
 
 ## 2026-12-16
+* **Update**: OKF checks now run in Rust as part of `cargo test` (`crates/repo-checks`), replacing the vendored Python validator.
 * **Creation**: Added [playbooks](playbooks/) for deploying to Fly and for working in cloud sessions, moved out of `AGENTS.md`.
 * **Update**: [DESIGN §8](DESIGN.md#8-cryptography-and-auth--post-quantum-policy): Let's Encrypt issued under PQ-only TLS, so the ACME classical exception isn't needed.
 * **Update**: [DESIGN §8](DESIGN.md#8-cryptography-and-auth--post-quantum-policy): Shortcuts on iOS 27.2.1 verified to negotiate `X25519MLKEM768`.

@@ -7,10 +7,7 @@ run() { echo "==> $*"; "$@"; }
 
 run cargo fmt --check
 run cargo clippy --all-targets --locked -- -D warnings
-run cargo test --locked
+run cargo test --locked  # includes crates/repo-checks: OKF docs bundle, fly.toml policy
 run cargo deny check
-run python3 scripts/check-fly-policy.py fly.toml
-run python3 scripts/okf/validate.py docs --strict
-run python3 scripts/okf/index_check.py docs
 run shellcheck scripts/*.sh
 echo "All checks passed."
