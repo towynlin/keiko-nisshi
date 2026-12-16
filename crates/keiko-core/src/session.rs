@@ -1,12 +1,13 @@
 //! Check-in → session rule (DESIGN §5).
 
-use chrono::{DateTime, NaiveDate, TimeDelta, Utc};
-use chrono_tz::Tz;
+use jiff::civil::Date;
+use jiff::tz::TimeZone;
+use jiff::{SignedDuration, Timestamp};
 
 use crate::Source;
 
 /// An Arrive or NFC this soon after the previous session ended reopens it.
-pub const REOPEN_WINDOW: TimeDelta = TimeDelta::minutes(30);
+pub const REOPEN_WINDOW: SignedDuration = SignedDuration::from_mins(30);
 
 /// A check-in event from `POST /api/checkin`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -31,8 +32,8 @@ impl CheckinEvent {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LastSession<'a> {
     pub id: &'a str,
-    pub local_date: NaiveDate,
-    pub ended_at: Option<DateTime<Utc>>,
+    pub local_date: Date,
+    pub ended_at: Option<Timestamp>,
 }
 
 /// What the caller should do with the event.
@@ -41,9 +42,9 @@ pub enum SessionAction {
     /// Insert a session with these values; the caller supplies the ID.
     /// `ended_at` is set when a Leave had no matching Arrive.
     Create {
-        local_date: NaiveDate,
-        started_at: Option<DateTime<Utc>>,
-        ended_at: Option<DateTime<Utc>>,
+        local_date: Date,
+        started_at: Option<Timestamp>,
+        ended_at: Option<Timestamp>,
     },
     /// Clear `ended_at` on this session.
     Reopen(String),
@@ -54,15 +55,15 @@ pub enum SessionAction {
 }
 
 /// The calendar date of `at` in `tz`.
-pub fn local_date(at: DateTime<Utc>, tz: Tz) -> NaiveDate {
-    at.with_timezone(&tz).date_naive()
+pub fn local_date(at: Timestamp, tz: &TimeZone) -> Date {
+    tz.to_datetime(at).date()
 }
 
 /// Decide what a check-in event does to the dōjō's sessions.
 pub fn session_action(
     event: CheckinEvent,
-    at: DateTime<Utc>,
-    tz: Tz,
+    at: Timestamp,
+    tz: &TimeZone,
     last: Option<LastSession<'_>>,
 ) -> SessionAction {
     let today = local_date(at, tz);
@@ -72,7 +73,7 @@ pub fn session_action(
             if let Some(s) = last
                 && let Some(ended) = s.ended_at
                 && at >= ended
-                && at - ended <= REOPEN_WINDOW
+                && at.duration_since(ended) <= REOPEN_WINDOW
             {
                 return SessionAction::Reopen(s.id.to_owned());
             }
@@ -101,16 +102,13 @@ pub fn session_action(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::TimeZone;
-    use chrono_tz::America::Los_Angeles as LA;
+
+    fn la_tz() -> TimeZone {
+        TimeZone::get("America/Los_Angeles").unwrap()
+    }
 
     /// (id, local_date, started_at, ended_at)
-    type Row = (
-        String,
-        NaiveDate,
-        Option<DateTime<Utc>>,
-        Option<DateTime<Utc>>,
-    );
+    type Row = (String, Date, Option<Timestamp>, Option<Timestamp>);
 
     /// A tiny in-memory store that applies actions, for event-sequence tests.
     #[derive(Default)]
@@ -126,8 +124,8 @@ mod tests {
                 ended_at: *e,
             })
         }
-        fn apply(&mut self, event: CheckinEvent, at: DateTime<Utc>) -> SessionAction {
-            let a = session_action(event, at, LA, self.last());
+        fn apply(&mut self, event: CheckinEvent, at: Timestamp) -> SessionAction {
+            let a = session_action(event, at, &la_tz(), self.last());
             match &a {
                 SessionAction::Create {
                     local_date,
@@ -149,14 +147,14 @@ mod tests {
     }
 
     /// Local wall time in Los Angeles, as UTC.
-    fn la(y: i32, m: u32, d: u32, h: u32, min: u32) -> DateTime<Utc> {
-        LA.with_ymd_and_hms(y, m, d, h, min, 0)
+    fn la(y: i16, m: i8, d: i8, h: i8, min: i8) -> Timestamp {
+        la_tz()
+            .to_timestamp(jiff::civil::date(y, m, d).at(h, min, 0, 0))
             .unwrap()
-            .with_timezone(&Utc)
     }
 
-    fn date(y: i32, m: u32, d: u32) -> NaiveDate {
-        NaiveDate::from_ymd_opt(y, m, d).unwrap()
+    fn date(y: i16, m: i8, d: i8) -> Date {
+        jiff::civil::date(y, m, d)
     }
 
     use CheckinEvent::*;
@@ -164,10 +162,13 @@ mod tests {
     #[test]
     fn local_date_uses_timezone() {
         // 2026-03-11 02:00 UTC is still March 10 in LA.
-        let at = Utc.with_ymd_and_hms(2026, 3, 11, 2, 0, 0).unwrap();
-        assert_eq!(local_date(at, LA), date(2026, 3, 10));
-        assert_eq!(local_date(at, chrono_tz::UTC), date(2026, 3, 11));
-        assert_eq!(local_date(at, chrono_tz::Asia::Tokyo), date(2026, 3, 11));
+        let at: Timestamp = "2026-03-11T02:00:00Z".parse().unwrap();
+        assert_eq!(local_date(at, &la_tz()), date(2026, 3, 10));
+        assert_eq!(local_date(at, &TimeZone::UTC), date(2026, 3, 11));
+        assert_eq!(
+            local_date(at, &TimeZone::get("Asia/Tokyo").unwrap()),
+            date(2026, 3, 11)
+        );
     }
 
     #[test]
@@ -290,7 +291,10 @@ mod tests {
         let mut s = Store::default();
         let arrive = la(2026, 6, 10, 16, 30);
         let leave = la(2026, 6, 10, 18, 30);
-        assert_ne!(arrive.date_naive(), leave.date_naive());
+        assert_ne!(
+            local_date(arrive, &TimeZone::UTC),
+            local_date(leave, &TimeZone::UTC)
+        );
         s.apply(Arrive, arrive);
         assert_eq!(s.apply(Leave, leave), SessionAction::Close("s1".into()));
         assert_eq!(s.rows.len(), 1);

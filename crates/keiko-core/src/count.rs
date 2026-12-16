@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use chrono::NaiveDate;
+use jiff::civil::Date;
 
 use crate::SessionType;
 
@@ -49,9 +49,9 @@ pub struct DayCount {
 }
 
 /// Count sessions with `local_date >= since`. Each item is (`local_date`, `type`).
-pub fn count_days<I>(sessions: I, since: NaiveDate) -> DayCount
+pub fn count_days<I>(sessions: I, since: Date) -> DayCount
 where
-    I: IntoIterator<Item = (NaiveDate, SessionType)>,
+    I: IntoIterator<Item = (Date, SessionType)>,
 {
     let mut out = DayCount::default();
     let mut days = BTreeSet::new();
@@ -74,8 +74,8 @@ mod tests {
     use super::*;
     use SessionType::*;
 
-    fn d(day: u32) -> NaiveDate {
-        NaiveDate::from_ymd_opt(2026, 3, day).unwrap()
+    fn d(day: i8) -> Date {
+        jiff::civil::date(2026, 3, day)
     }
 
     #[test]
