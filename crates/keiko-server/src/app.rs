@@ -52,6 +52,8 @@ pub struct AppState {
     pub home_tz: TimeZone,
     /// Day counter settings for the home page.
     pub count: CountConfig,
+    /// `PASSKEY_STRICT`: accept only ML-DSA passkeys.
+    pub passkey_strict: bool,
 }
 
 /// Fixed-window, global, in-memory rate limiter.
@@ -108,6 +110,8 @@ pub fn router(state: AppState) -> Router {
                 .post(web::write::save)
                 .layer(DefaultBodyLimit::max(web::write::MAX_BODY_BYTES)),
         )
+        // Passkeys: /passkeys, /passkeys.js, /passkeys/{id}/delete, /api/passkeys/*.
+        .merge(web::passkeys::routes())
         .layer(middleware::from_fn_with_state(state.clone(), auth::csrf))
         .layer(middleware::from_fn(auth::security_headers))
         .with_state(state)

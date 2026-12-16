@@ -1,5 +1,5 @@
 //! Web auth for M1: login token, cookie sessions, signed links, CSRF origin check.
-//! Passkeys replace the login token in M2.
+//! Passkeys (`web::passkeys`) are offered first; the login token stays for bootstrap and recovery.
 
 use axum::extract::{Form, FromRequestParts, Query, RawPathParams, Request, State};
 use axum::http::request::Parts;
@@ -198,9 +198,13 @@ pub async fn security_headers(req: Request, next: Next) -> Response {
     resp
 }
 
+/// Passkey first; the login token stays for bootstrap and recovery.
 const LOGIN_PAGE: &str = "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">\
-<meta name=\"viewport\" content=\"width=device-width\"><title>Sign in</title></head><body>\
-<form method=\"post\" action=\"/login\"><label>Login token \
+<meta name=\"viewport\" content=\"width=device-width\"><title>Sign in</title>\
+<link rel=\"stylesheet\" href=\"/style.css\"><script src=\"/passkeys.js\" defer></script></head><body>\
+<button type=\"button\" id=\"passkey-login\">Sign in with a passkey</button>\
+<p id=\"passkey-status\" class=\"meta\"></p>\
+<form method=\"post\" action=\"/login\"><label>Or the login token \
 <input type=\"password\" name=\"token\" autocomplete=\"current-password\" required></label> \
 <button>Sign in</button></form></body></html>";
 
@@ -221,17 +225,25 @@ pub async fn login(State(state): State<AppState>, Form(form): Form<LoginForm>) -
     if !bool::from(actual.ct_eq(&state.login_token_sha256)) {
         return (StatusCode::UNAUTHORIZED, Html(LOGIN_PAGE)).into_response();
     }
+    match new_session(&state).await {
+        Ok(cookie) => {
+            tracing::info!(method = "token", "web login");
+            ([(header::SET_COOKIE, cookie)], Redirect::to("/")).into_response()
+        }
+        Err(resp) => resp,
+    }
+}
+
+/// Create a web session. Returns the `Set-Cookie` value.
+pub(crate) async fn new_session(state: &AppState) -> Result<String, Response> {
     let mut secret = [0u8; 32];
     if getrandom::fill(&mut secret).is_err() {
         tracing::error!("getrandom failed");
-        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+        return Err(StatusCode::INTERNAL_SERVER_ERROR.into_response());
     }
     let value = hex::encode(secret);
     let now = Timestamp::now();
-    let mut tx = match state.db.begin().await {
-        Ok(tx) => tx,
-        Err(e) => return internal_error(e),
-    };
+    let mut tx = state.db.begin().await.map_err(internal_error)?;
     let result = async {
         sqlx::query("DELETE FROM web_sessions WHERE expires_at <= ?")
             .bind(rfc3339(now))
@@ -248,15 +260,11 @@ pub async fn login(State(state): State<AppState>, Form(form): Form<LoginForm>) -
         tx.commit().await
     }
     .await;
-    if let Err(e) = result {
-        return internal_error(e);
-    }
-    tracing::info!("web login");
-    let cookie = format!(
+    result.map_err(internal_error)?;
+    Ok(format!(
         "{COOKIE_NAME}={value}; Max-Age={}; Path=/; Secure; HttpOnly; SameSite=Strict",
         SESSION_LIFETIME.as_secs()
-    );
-    ([(header::SET_COOKIE, cookie)], Redirect::to("/")).into_response()
+    ))
 }
 
 pub async fn logout(State(state): State<AppState>, headers: HeaderMap) -> Response {

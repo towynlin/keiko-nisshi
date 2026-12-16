@@ -1,6 +1,8 @@
 //! Shared TLS test harness: a self-signed rcgen cert in place of ACME.
 #![allow(dead_code)]
 
+pub mod authenticator;
+
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
@@ -89,6 +91,7 @@ pub async fn start_with_count(
         origin: ORIGIN.into(),
         home_tz,
         count,
+        passkey_strict: true,
     };
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();

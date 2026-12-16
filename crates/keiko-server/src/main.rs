@@ -157,6 +157,15 @@ async fn run(db_path: PathBuf) {
     )
     .unwrap_or_else(|e| panic!("{e}"));
 
+    let passkey_strict = match var("PASSKEY_STRICT").as_deref() {
+        None | Some("true") => true,
+        Some("false") => false,
+        Some(v) => panic!("PASSKEY_STRICT must be true or false, not {v:?}"),
+    };
+    if !passkey_strict {
+        tracing::warn!("PASSKEY_STRICT=false: classical ES256 passkeys are accepted");
+    }
+
     let db = open_db(&db_path).await.expect("open database");
     store::upsert_home_dojo(&db, &home_name, &home_tz)
         .await
@@ -171,6 +180,7 @@ async fn run(db_path: PathBuf) {
         origin,
         home_tz,
         count,
+        passkey_strict,
     };
     let listener = tokio::net::TcpListener::bind(&listen).await.expect("bind");
     tracing::info!(listen, "listening");
