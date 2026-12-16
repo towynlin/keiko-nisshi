@@ -54,7 +54,7 @@ async fn login_sets_strict_cookie_and_grants_access() {
     let s = start().await;
     let (status, headers, _) = login(&s, LOGIN_TOKEN, Some(ORIGIN)).await;
     assert_eq!(status, 303);
-    assert_eq!(header(&headers, "location"), Some("/"));
+    assert_eq!(header(&headers, "location"), Some("/app/"));
     let set = header(&headers, "set-cookie").unwrap();
     let (pair, flags) = set.split_once("; ").unwrap();
     let value = pair.strip_prefix("__Host-keiko_session=").unwrap();
@@ -76,9 +76,9 @@ async fn login_sets_strict_cookie_and_grants_access() {
         hex::encode(keiko_server::auth::sha256(value.as_bytes()))
     );
 
-    let (status, headers, body) = get_with_cookie(&s, "/", pair).await;
+    let (status, headers, body) = get_with_cookie(&s, "/passkeys", pair).await;
     assert_eq!(status, 200);
-    assert!(body.contains("Log practice"));
+    assert!(body.contains("Register a passkey"));
     assert_eq!(
         header(&headers, "content-security-policy"),
         Some("default-src 'self'")
@@ -96,11 +96,29 @@ async fn login_page_and_no_cookie_redirect() {
         header(&headers, "content-security-policy"),
         Some("default-src 'self'")
     );
-    let (status, headers, _) = request(&s, "GET / HTTP/1.1", "").await;
+    let (status, headers, _) = request(&s, "GET /passkeys HTTP/1.1", "").await;
     assert_eq!(status, 303);
     assert_eq!(header(&headers, "location"), Some("/login"));
-    let (status, _, _) = get_with_cookie(&s, "/", "__Host-keiko_session=00").await;
+    let (status, _, _) = get_with_cookie(&s, "/passkeys", "__Host-keiko_session=00").await;
     assert_eq!(status, 303);
+}
+
+#[tokio::test]
+async fn root_redirects_to_app() {
+    let s = start().await;
+    let c = cookie(&s).await;
+    for cookie in ["", c.as_str()] {
+        let (status, headers, _) = get_with_cookie(&s, "/", cookie).await;
+        assert_eq!(status, 303);
+        assert_eq!(header(&headers, "location"), Some("/app/"));
+    }
+    // The server-rendered log form and write page are gone.
+    let head = format!(
+        "POST /log HTTP/1.1\r\nCookie: {c}\r\nOrigin: {ORIGIN}\r\n\
+         Content-Type: application/x-www-form-urlencoded"
+    );
+    assert_eq!(request(&s, &head, "date=2026-12-01&count=1").await.0, 404);
+    assert_eq!(get_with_cookie(&s, "/write/x", &c).await.0, 404);
 }
 
 #[tokio::test]
@@ -134,7 +152,7 @@ async fn login_token_is_refused_by_checkin() {
 async fn cookie_refused_after_logout() {
     let s = start().await;
     let c = cookie(&s).await;
-    assert_eq!(get_with_cookie(&s, "/", &c).await.0, 200);
+    assert_eq!(get_with_cookie(&s, "/passkeys", &c).await.0, 200);
     let (status, headers, _) = request(
         &s,
         &format!("POST /logout HTTP/1.1\r\nCookie: {c}\r\nOrigin: {ORIGIN}"),
@@ -147,7 +165,7 @@ async fn cookie_refused_after_logout() {
             .unwrap()
             .contains("Max-Age=0")
     );
-    assert_eq!(get_with_cookie(&s, "/", &c).await.0, 303);
+    assert_eq!(get_with_cookie(&s, "/passkeys", &c).await.0, 303);
 }
 
 #[tokio::test]
@@ -158,7 +176,7 @@ async fn cookie_refused_after_expiry() {
         .execute(&s.db)
         .await
         .unwrap();
-    assert_eq!(get_with_cookie(&s, "/", &c).await.0, 303);
+    assert_eq!(get_with_cookie(&s, "/passkeys", &c).await.0, 303);
 }
 
 #[tokio::test]
@@ -176,7 +194,7 @@ async fn cross_origin_post_is_403() {
     )
     .await;
     assert_eq!(status, 403);
-    assert_eq!(get_with_cookie(&s, "/", &c).await.0, 200);
+    assert_eq!(get_with_cookie(&s, "/passkeys", &c).await.0, 200);
     // No Origin header: allowed (SameSite=Strict still applies).
     assert_eq!(login(&s, LOGIN_TOKEN, None).await.0, 303);
 }

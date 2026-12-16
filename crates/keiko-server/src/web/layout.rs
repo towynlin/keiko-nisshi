@@ -9,9 +9,7 @@ pub type Markup = maud::Html;
 
 const STYLE: &str = "\
 body{font:1.0625rem/1.5 system-ui,sans-serif;max-width:36rem;margin:0 auto;padding:1rem}
-textarea,input,button{font:inherit;box-sizing:border-box;width:100%}
-textarea{display:block;margin:.25rem 0 1rem}
-textarea.small{min-height:3.5rem}
+input,button{font:inherit;box-sizing:border-box;width:100%}
 button{padding:.6rem;margin-top:.5rem}
 .meta{color:#555}
 ";

@@ -7,7 +7,7 @@ use keiko_core::sync::{DojoRow, HOME_DOJO_ID, RankRow, SessionRow};
 use keiko_core::{SessionType, Source, current_rank_row};
 use leptos::prelude::*;
 
-use crate::components::term::Term;
+use crate::components::term::{Term, session_type_key};
 use crate::store::{Store, use_store};
 
 /// Most sessions added per date in one go.
@@ -214,12 +214,7 @@ fn Dated() -> impl IntoView {
                 }>
                     {SessionType::ALL.iter().map(|t| {
                         let t = *t;
-                        let key = match t {
-                            SessionType::Class => "tsujo-geiko",
-                            SessionType::Seminar => "koshukai",
-                            SessionType::Visit => "degeiko",
-                        };
-                        let label = keiko_core::term(key)
+                        let label = keiko_core::term(session_type_key(t))
                             .map_or_else(|| t.to_string(), |g| format!("{t} · {} {}", g.romaji, g.kanji));
                         view! { <option value=t.as_str() selected=move || kind.get() == t>{label}</option> }
                     }).collect_view()}

@@ -10,7 +10,6 @@ use axum::Router;
 use keiko_server::app::{AppState, RateLimiter, router};
 use keiko_server::auth::LinkKey;
 use keiko_server::tls::{AcmeChallenge, TlsConfigs};
-use keiko_server::web::home::CountConfig;
 use keiko_server::{CertSource, migrate, server, store};
 use rustls::crypto::{CryptoProvider, SupportedKxGroup, aws_lc_rs};
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, ServerName};
@@ -46,14 +45,6 @@ pub async fn start(acme: AcmeChallenge) -> Server {
 
 /// `extra` routes are merged in after the app's own layers.
 pub async fn start_with(acme: AcmeChallenge, extra: Router<AppState>) -> Server {
-    start_with_count(acme, extra, CountConfig::default()).await
-}
-
-pub async fn start_with_count(
-    acme: AcmeChallenge,
-    extra: Router<AppState>,
-    count: CountConfig,
-) -> Server {
     let key = rcgen::generate_simple_self_signed(vec!["localhost".into()]).unwrap();
     let cert = key.cert.der().clone();
     let certified = rustls::sign::CertifiedKey::from_der(
@@ -92,7 +83,6 @@ pub async fn start_with_count(
         link_key: LinkKey::new(*LINK_KEY),
         origin: ORIGIN.into(),
         home_tz,
-        count,
         passkey_strict: true,
     };
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

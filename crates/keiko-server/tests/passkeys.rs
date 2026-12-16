@@ -151,7 +151,12 @@ async fn register_login_replay_and_delete() {
     assert_eq!(status, 200, "{body}");
     let new_cookie = cookie_of(&headers);
     assert!(new_cookie.starts_with("__Host-keiko_session="));
-    let (status, _, _) = request(&s, &format!("GET / HTTP/1.1\r\nCookie: {new_cookie}"), "").await;
+    let (status, _, _) = request(
+        &s,
+        &format!("GET /api/me HTTP/1.1\r\nCookie: {new_cookie}"),
+        "",
+    )
+    .await;
     assert_eq!(status, 200);
 
     // The challenge is single-use.

@@ -1,21 +1,18 @@
-//! Seed loading, `/api/progress`, `/api/requirements`, and rank progress on the home page.
+//! Seed loading, `/api/progress` and `/api/requirements`.
 
 mod common;
 
-use axum::Router;
-use common::{LOGIN_TOKEN, ORIGIN, Server, request, start_with_count};
+use common::{LOGIN_TOKEN, ORIGIN, Server, request};
 use jiff::civil::date;
 use keiko_core::sync::HOME_DOJO_ID;
 use keiko_core::{SessionType, Source};
 use keiko_server::store::{self, NewMembership, NewRank, NewSession};
 use keiko_server::tls::AcmeChallenge;
-use keiko_server::web::home::CountConfig;
 use keiko_server::{migrate, seed};
 use serde_json::Value;
 
 async fn start() -> Server {
-    let count = CountConfig::parse(Some("2020-01-01"), Some("7"), Some("999")).unwrap();
-    start_with_count(AcmeChallenge::Disabled, Router::new(), count).await
+    common::start(AcmeChallenge::Disabled).await
 }
 
 async fn cookie(s: &Server) -> String {
@@ -182,24 +179,6 @@ async fn inherited_requirement_is_labeled() {
     assert_eq!(p["org_id"], "shimbokukai");
     assert_eq!(p["source_org_id"], "aikikai-hombu");
     assert_eq!(p["inherited"], true);
-    let (status, body) = get(&s, "/", Some(&c)).await;
-    assert_eq!(status, 200);
-    assert!(body.contains("12 / 300 days"), "{body}");
-    assert!(body.contains("(inherited, unverified)"), "{body}");
-}
-
-#[tokio::test]
-async fn home_uses_rank_progress_else_env_counter() {
-    let s = start().await;
-    let c = cookie(&s).await;
-    let (_, body) = get(&s, "/", Some(&c)).await;
-    assert!(body.contains(" / 999 days"), "{body}");
-    add_nidan(&s).await;
-    let (_, body) = get(&s, "/", Some(&c)).await;
-    assert!(body.contains("12 / 300 days"), "{body}");
-    assert!(body.contains(" / 24 months"), "{body}");
-    assert!(!body.contains("999"), "{body}");
-    assert!(!body.contains("inherited"), "{body}");
 }
 
 #[tokio::test]
