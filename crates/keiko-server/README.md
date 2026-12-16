@@ -83,7 +83,7 @@ fly logs                               # look for an "acme" log line with event 
 
 After staging issuance works, set `ACME_PROD = "true"` in `fly.toml` and run `fly deploy` again. The cache on the volume keeps restarts from re-issuing.
 
-**If staging validation fails** because the Let's Encrypt validator doesn't offer `X25519MLKEM768`, the logs show a `handshake failed` line with `alpn: "acme-tls/1"` and its `offered_groups`. Set `ACME_CHALLENGE_ALLOW_CLASSICAL = "true"` and redeploy. With it, only handshakes whose ALPN is exactly `acme-tls/1` may use `X25519`; the server closes them right after the handshake, so they carry no user data.
+**If staging validation fails.** Not needed so far: on 2026-12-16 staging and production both issued with the server PQ-only. If validation fails because the Let's Encrypt validator doesn't offer `X25519MLKEM768`, the logs show a `handshake failed` line with `alpn: "acme-tls/1"` and its `offered_groups`. Set `ACME_CHALLENGE_ALLOW_CLASSICAL = "true"` and redeploy. With it, only handshakes whose ALPN is exactly `acme-tls/1` may use `X25519`; the server closes them right after the handshake, so they carry no user data.
 
 ## Container image
 
