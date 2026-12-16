@@ -92,4 +92,4 @@ Single-user by design. Your journal lives in your own deployment. The repo ships
 
 ## License
 
-MIT OR Apache-2.0
+Apache-2.0

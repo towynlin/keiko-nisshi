@@ -1,3 +1,10 @@
+---
+type: Design Doc
+title: 稽古日誌 — Design
+description: Goals, architecture, data model, post-quantum crypto policy, AI, risks, and milestones for keiko-nisshi.
+tags: [design, architecture]
+---
+
 # 稽古日誌 — Design
 
 ## 1. Goals and non-goals
@@ -33,7 +40,7 @@ keiko-nisshi/
 ├── prompts/            # versioned LLM prompts + eval fixtures
 ├── shortcuts/          # exported .shortcut files + setup notes
 ├── seed/               # demo dataset
-└── docs/
+└── docs/             # OKF v0.3 bundle: design, ADRs, change log
 ```
 
 `keiko-core` is the centerpiece: the same counting and merge logic runs on server and client, tested once.
@@ -204,6 +211,7 @@ All types count by default. The UI breaks the total down by type (e.g. "212 days
 |---|---|---|
 | Client ↔ server TLS | TLS 1.3 terminated **in-app** by rustls (aws-lc-rs, `prefer-post-quantum`). Fly TCP passthrough, certs via ACME. **Server offers only `X25519MLKEM768`** — classical-only clients are refused. iOS 26 Safari and URLSession (Shortcuts) offer it by default. | ✅ |
 | Alternative: Fly edge TLS | Fly's edge has offered PQ key exchange since 2026-12-07, but it terminates TLS outside our control and the edge→machine hop is Fly's. Not chosen. | ⚠️ |
+| Alternative: Fly Sprites | Sprite URLs are HTTP-only through Fly's proxy, which terminates TLS for `*.sprites.app`; no TCP passthrough, no native custom domain. Same exposure as edge TLS, less control. Not chosen — see [ADR 0001](adr/0001-hosting.md). | ❌ |
 | TLS certificate signatures | ECDSA from a public CA. Browsers don't trust PQ certificates yet. Exposure: active MITM with a quantum computer only. | ❌ documented exception |
 | Passkeys | WebAuthn. **Strict mode accepts only ML-DSA credentials** (COSE encoding, RFC 9964). Authenticator support is thin: 1Password ships ML-DSA passkeys; iCloud Keychain status unverified. Confirm webauthn-rs support; otherwise verify ML-DSA directly (aws-lc-rs or RustCrypto `ml-dsa`). | ⚠️ authenticator-dependent |
 | Session cookies, ingest token | 256-bit random secrets; stored as SHA-256 hashes; HMAC-SHA-256 where signing is needed. | ✅ symmetric (Grover → 128-bit effective) |
@@ -214,6 +222,8 @@ All types count by default. The UI breaks the total down by type (e.g. "212 days
 **Tests:** CI asserts the server's key-exchange list contains no classical-only group; a post-deploy check runs `openssl s_client -groups X25519MLKEM768` and fails if not negotiated; a second check confirms a classical-only handshake is *rejected*.
 
 **Scope:** the Shortcuts ingest token is limited to `POST /api/checkin` and is rotatable. If it leaks, someone can fake attendance but can't read the journal. All endpoints are rate-limited.
+
+**Hosting:** Fly Machine, not Sprites — see [ADR 0001](adr/0001-hosting.md).
 
 ## 9. AI
 
@@ -249,5 +259,6 @@ All types count by default. The UI breaks the total down by type (e.g. "212 days
 - What does Shimbokukai require for 三段 sandan? (Members area, or ask sensei.)
 - Does Shimbokukai count from the award date or the Hombu registration date?
 - Does the chosen LLM API negotiate `X25519MLKEM768`? (Test before M3.)
+- Does Sprites 2.0 offer TCP passthrough or custom domains? (Would reopen [ADR 0001](adr/0001-hosting.md).)
 - Does iCloud Keychain create ML-DSA passkeys yet?
 - Does Shimbokukai count days or sessions, and do seminar days count the same as regular class?
