@@ -1,6 +1,10 @@
 # Directory Update Log
 
 ## 2026-12-16
+* **Update**: [DESIGN §8](DESIGN.md#8-cryptography-and-auth--post-quantum-policy): Let's Encrypt issued under PQ-only TLS, so the ACME classical exception isn't needed.
+* **Update**: [DESIGN §8](DESIGN.md#8-cryptography-and-auth--post-quantum-policy): Shortcuts on iOS 27.2.1 verified to negotiate `X25519MLKEM768`.
+* **Creation**: Added the PQC spike `crates/keiko-server` (issue #1): PQ-only TLS (`X25519MLKEM768`) via rustls, ACME TLS-ALPN-01, `POST /api/checkin` into SQLite, `fly.toml`, `Dockerfile` and `scripts/check-pq.sh`. See its [README](../crates/keiko-server/README.md).
+* **Update**: Added an "ACME challenge handshakes" row to [DESIGN §8](DESIGN.md#8-cryptography-and-auth--post-quantum-policy): untested until deploy, classical fallback behind a flag that is off by default.
 * **Update**: Adopted [OKF v0.3](https://github.com/open-knowledge-format/open-knowledge-format/blob/main/SPEC.md) conventions: frontmatter, [index](index.md), and this log.
 * **Creation**: Recorded [ADR 0001](adr/0001-hosting.md), hosting on a Fly Machine rather than Sprites.
 

@@ -6,6 +6,7 @@
 > **日誌** (にっし, *nisshi*) — a daily log.
 
 Status: **design phase** — see [`docs/DESIGN.md`](docs/DESIGN.md).
+A post-quantum TLS spike lives in [`crates/keiko-server`](crates/keiko-server/README.md).
 
 ---
 

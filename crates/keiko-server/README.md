@@ -1,0 +1,133 @@
+# keiko-server: PQC spike
+
+A disposable spike (issue #1) that answers two questions with real data:
+
+1. Can iOS Shortcuts reach a server that offers **only** the hybrid post-quantum key exchange `X25519MLKEM768`?
+2. How reliable are Shortcuts' *Arrive/Leave* geofence automations?
+
+It has one endpoint that appends raw check-in events to SQLite, and it records the TLS group each connection negotiated. Failed handshakes are recorded too, with what the client offered.
+
+## What it does
+
+- **TLS:** rustls (aws-lc-rs) terminates TLS 1.3 in the app. The key-exchange list is exactly `[X25519MLKEM768]` (`tls::server_kx_groups`). Classical-only clients fail the handshake.
+- **Certificates:** Let's Encrypt via ACME TLS-ALPN-01 on 443 (`rustls-acme`), cached in `/data/acme`. Staging by default. A static PEM cert can be used instead for local runs.
+- **`POST /api/checkin`:** needs `Authorization: Bearer <token>`. The server holds only the token's SHA-256 and compares in constant time. Body: `{"event": "arrive" | "leave" | "manual", "device_time": "<optional string>"}`; unknown fields are ignored. Response: `{"ok": true, "id": "<uuid>", "kx_group": "X25519MLKEM768"}`. Errors: `401` bad token, `400` bad body, `429` over 30 requests/minute (global).
+- **`GET /healthz`:** returns `ok`, unauthenticated.
+- **Logs:** JSON lines on stdout. Every handshake failure logs SNI, offered ALPN, offered cipher suites and offered named groups, and writes a `handshake_failures` row. Client IPs are never stored.
+
+## Configuration
+
+All configuration is environment variables. Secrets go in `fly secrets`, never in the repo.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `INGEST_TOKEN_SHA256` | required | Hex SHA-256 of the ingest token |
+| `DOMAIN` | required for ACME | Domain for the certificate, e.g. `checkin.example.com` |
+| `ACME_CONTACT` | none | Contact email for Let's Encrypt (`mailto:` is added if missing) |
+| `ACME_PROD` | `false` | `true` uses Let's Encrypt production instead of staging |
+| `ACME_CACHE_DIR` | `/data/acme` | ACME account and certificate cache. Must be on the volume |
+| `ACME_CHALLENGE_ALLOW_CLASSICAL` | `false` | `true` lets `acme-tls/1` validation handshakes also use `X25519`. App traffic stays PQ-only |
+| `DB_PATH` | `/data/keiko.db` | SQLite file |
+| `LISTEN_ADDR` | `[::]:8443` | Listen address |
+| `TLS_CERT_PEM`, `TLS_KEY_PEM` | unset | Paths to a static cert and key. If both are set, ACME is off |
+| `RUST_LOG` | `info` | Log filter |
+
+## Build and test
+
+```sh
+cargo build --release
+cargo test        # no network; uses an rcgen self-signed cert in place of ACME
+cargo clippy --all-targets -- -D warnings
+```
+
+The tests check that the key-exchange list is exactly `[X25519MLKEM768]`, that a PQ-only client checks in and gets `200`, that an `X25519`-only client is refused and a `handshake_failures` row is written, that a wrong token gets `401`, and that the ACME classical exception applies only to an exact `acme-tls/1` ALPN.
+
+## Run locally with a self-signed cert
+
+```sh
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 30 \
+  -keyout key.pem -out cert.pem -subj /CN=localhost -addext subjectAltName=DNS:localhost
+TOKEN=$(openssl rand -hex 32)
+INGEST_TOKEN_SHA256=$(printf %s "$TOKEN" | sha256sum | cut -d' ' -f1) \
+TLS_CERT_PEM=cert.pem TLS_KEY_PEM=key.pem DB_PATH=./keiko.db LISTEN_ADDR=127.0.0.1:8443 \
+  cargo run --release
+```
+
+On macOS use `shasum -a 256` in place of `sha256sum`. A client needs `X25519MLKEM768` support to connect, for example `curl` built against OpenSSL 3.5 or later:
+
+```sh
+curl --cacert cert.pem --curves X25519MLKEM768 https://localhost:8443/api/checkin \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"event":"manual"}'
+```
+
+## Deploy to Fly
+
+Fly passes raw TCP through on 443 (`handlers = []` in `fly.toml`), so Fly never sees plaintext.
+
+> **Raw TCP services need a dedicated IPv4** (`fly ips allocate-v4`). Shared IPv4 only routes services with Fly's HTTP or TLS handlers. IPv6 is dedicated by default.
+
+```sh
+fly launch --no-deploy                 # keep the existing fly.toml
+fly volumes create data --size 1
+fly ips allocate-v4
+# Point DOMAIN at the app: A/AAAA records of a custom domain, or <app>.fly.dev.
+
+TOKEN=$(openssl rand -hex 32)          # put this in the Shortcut; don't store it on the server
+fly secrets set \
+  INGEST_TOKEN_SHA256=$(printf %s "$TOKEN" | sha256sum | cut -d' ' -f1) \
+  DOMAIN=checkin.example.com \
+  ACME_CONTACT=you@example.com
+fly deploy
+fly logs                               # look for an "acme" log line with event DeployedNewCert
+```
+
+After staging issuance works, set `ACME_PROD = "true"` in `fly.toml` and run `fly deploy` again. The cache on the volume keeps restarts from re-issuing.
+
+**If staging validation fails.** Not needed so far: on 2026-12-16 staging and production both issued with the server PQ-only. If validation fails because the Let's Encrypt validator doesn't offer `X25519MLKEM768`, the logs show a `handshake failed` line with `alpn: "acme-tls/1"` and its `offered_groups`. Set `ACME_CHALLENGE_ALLOW_CLASSICAL = "true"` and redeploy. With it, only handshakes whose ALPN is exactly `acme-tls/1` may use `X25519`; the server closes them right after the handshake, so they carry no user data.
+
+## Container image
+
+- **Build stage:** `rust:1-trixie`. **Runtime:** `gcr.io/distroless/cc-debian13`, which is glibc and libgcc only, with no shell or package manager. Both are pinned by digest. About 61 MB.
+- **Privileges:** the image starts as root only because Fly mounts volumes root-owned. Before the async runtime starts, `keiko-server` chowns the database and ACME cache directories (and their direct entries) to uid/gid 65532 (distroless `nonroot`), clears supplementary groups, drops to 65532, and asserts root can't be regained. When it isn't started as root, this step does nothing.
+- **Updating:** distroless images are rebuilt for security fixes, but a digest pin doesn't move. Bump both digests deliberately (`docker buildx imagetools inspect <image>:<tag>`).
+
+## Verify the TLS policy
+
+```sh
+scripts/check-pq.sh checkin.example.com     # needs OpenSSL >= 3.5; OPENSSL=/path/to/openssl to override
+```
+
+It passes only if an `X25519MLKEM768`-only handshake succeeds and negotiates that group, and an `X25519:P-256` handshake is refused.
+
+## Query results
+
+The runtime image is distroless: no shell and no `sqlite3`, so `fly ssh console` has nothing to run. Copy the database off the volume and query it locally. sqlx 0.8 leaves SQLite's default rollback journal in place (no WAL), so `keiko.db` alone holds every committed row.
+
+```sh
+fly ssh sftp get /data/keiko.db keiko.db
+
+# Events per day (UTC) and kind
+sqlite3 keiko.db 'select substr(received_at,1,10) as day, event, count(*) from checkin_events group by day, event order by day'
+
+# Key-exchange groups seen
+sqlite3 keiko.db 'select kx_group, tls_version, cipher_suite, count(*) from checkin_events group by 1, 2, 3'
+
+# Failed handshakes and what the client offered
+sqlite3 keiko.db 'select at, sni, alpn, offered_groups, error from handshake_failures order by at desc limit 20'
+```
+
+The JSON logs (`fly logs`) carry the same handshake-failure details, plus offered cipher suites.
+
+## Shortcut setup
+
+1. Shortcuts → **Automation** → **+** → **Arrive** → choose the dōjō and set the radius to **at least 150 m** → **Run Immediately**.
+2. Add **Get Contents of URL**:
+   - URL: `https://checkin.example.com/api/checkin`
+   - Method: **POST**
+   - Headers: `Authorization` = `Bearer <token>`
+   - Request Body: **JSON**, with `event` (Text) = `arrive` and `device_time` (Text) = the **Current Date** variable
+3. Add **Show Notification** with **Contents of URL**. A working check-in shows `"kx_group":"X25519MLKEM768"`.
+4. Repeat for **Leave** with `event` = `leave`.
+5. Don't set this up while standing inside the geofence: automations fire only when you cross the boundary.
+
+Then train normally for 1–2 weeks and keep a plain list of the classes you actually attended, to compare with `checkin_events`.

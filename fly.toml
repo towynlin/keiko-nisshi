@@ -1,0 +1,40 @@
+# keiko-server PQC spike. `fly launch --no-deploy` sets the app name and region.
+# TLS is terminated inside the app: Fly passes raw TCP through (no tls/http handler).
+app = "keiko-server-example"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  LISTEN_ADDR = "[::]:8443"
+  DB_PATH = "/data/keiko.db"
+  ACME_CACHE_DIR = "/data/acme"
+  # Let's Encrypt staging until issuance works; then set to "true" and redeploy.
+  ACME_PROD = "false"
+  # Only if staging validation fails under PQ-only: lets `acme-tls/1`
+  # handshakes (never app traffic) also use X25519. See DESIGN §8.
+  ACME_CHALLENGE_ALLOW_CLASSICAL = "false"
+  RUST_LOG = "info"
+  # Secrets (fly secrets set): INGEST_TOKEN_SHA256, DOMAIN, ACME_CONTACT
+
+[mounts]
+  source = "data"
+  destination = "/data"
+
+[[services]]
+  protocol = "tcp"
+  internal_port = 8443
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [[services.ports]]
+    port = 443
+    handlers = []
+
+  # A TCP check, not HTTP: Fly's checker would need to speak PQ-only TLS.
+  # Connections that close without a ClientHello are not logged as failures.
+  [[services.tcp_checks]]
+    interval = "15s"
+    timeout = "2s"
+    grace_period = "10s"
