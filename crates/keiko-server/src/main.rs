@@ -9,7 +9,7 @@ use futures_util::StreamExt;
 use keiko_server::app::{AppState, RateLimiter, router};
 use keiko_server::auth::LinkKey;
 use keiko_server::tls::{AcmeChallenge, TlsConfigs};
-use keiko_server::{CertSource, open_db, server};
+use keiko_server::{CertSource, open_db, server, store};
 use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer};
 use rustls_acme::AcmeConfig;
@@ -144,7 +144,15 @@ async fn run(db_path: PathBuf) {
     tracing::info!(?acme, "acme-tls/1 handshake policy");
     let tls = Arc::new(TlsConfigs::new(certs.resolver(), acme));
 
+    let home_name = required("HOME_DOJO_NAME");
+    let home_tz_name = required("HOME_DOJO_TZ");
+    let home_tz = store::home_timezone(&home_tz_name)
+        .unwrap_or_else(|e| panic!("HOME_DOJO_TZ {home_tz_name:?} is not an IANA timezone: {e}"));
+
     let db = open_db(&db_path).await.expect("open database");
+    store::upsert_home_dojo(&db, &home_name, &home_tz)
+        .await
+        .expect("upsert home dōjō");
     let state = AppState {
         db: db.clone(),
         ingest_token_sha256,
@@ -153,6 +161,7 @@ async fn run(db_path: PathBuf) {
         login_limiter: Arc::new(RateLimiter::new(10, Duration::from_secs(60))),
         link_key,
         origin,
+        home_tz,
     };
     let listener = tokio::net::TcpListener::bind(&listen).await.expect("bind");
     tracing::info!(listen, "listening");

@@ -1150,6 +1150,7 @@ dependencies = [
  "hyper",
  "hyper-util",
  "jiff",
+ "keiko-core",
  "nix",
  "rcgen",
  "rustls",

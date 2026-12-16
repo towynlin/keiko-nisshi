@@ -3,6 +3,7 @@
 pub mod app;
 pub mod auth;
 pub mod server;
+pub mod store;
 pub mod tls;
 
 use std::path::Path;
