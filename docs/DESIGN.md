@@ -209,7 +209,7 @@ All types count by default. The UI breaks the total down by type (e.g. "212 days
 
 | Surface | Mechanism | PQ status |
 |---|---|---|
-| Client ↔ server TLS | TLS 1.3 terminated **in-app** by rustls (aws-lc-rs, `prefer-post-quantum`). Fly TCP passthrough, certs via ACME. **Server offers only `X25519MLKEM768`** — classical-only clients are refused. iOS 26 Safari and URLSession (Shortcuts) offer it by default. | ✅ |
+| Client ↔ server TLS | TLS 1.3 terminated **in-app** by rustls (aws-lc-rs, `prefer-post-quantum`). Fly TCP passthrough, certs via ACME. **Server offers only `X25519MLKEM768`** — classical-only clients are refused. iOS 26 Safari and URLSession (Shortcuts) offer it by default. **Verified 2026-12-16:** Shortcuts on iOS 27.2.1 negotiated `X25519MLKEM768` against the PQ-only spike server (#1). Safari not yet tested. | ✅ |
 | Alternative: Fly edge TLS | Fly's edge has offered PQ key exchange since 2026-12-07, but it terminates TLS outside our control and the edge→machine hop is Fly's. Not chosen. | ⚠️ |
 | Alternative: Fly Sprites | Sprite URLs are HTTP-only through Fly's proxy, which terminates TLS for `*.sprites.app`; no TCP passthrough, no native custom domain. Same exposure as edge TLS, less control. Not chosen — see [ADR 0001](adr/0001-hosting.md). | ❌ |
 | TLS certificate signatures | ECDSA from a public CA. Browsers don't trust PQ certificates yet. Exposure: active MITM with a quantum computer only. | ❌ documented exception |
