@@ -13,6 +13,7 @@ pub fn App() -> impl IntoView {
             <main>
                 <Routes fallback=pages::not_found::NotFound>
                     <Route path=path!("/") view=pages::home::Home/>
+                    <Route path=path!("/glossary") view=pages::glossary::Glossary/>
                 </Routes>
             </main>
         </Router>

@@ -52,6 +52,12 @@ pub fn search(q: &str) -> impl Iterator<Item = &'static Term> {
     })
 }
 
+/// A rank key for display: romaji then kanji, e.g. `nidan` → "nidan 二段".
+/// Unknown keys come back unchanged.
+pub fn rank_label(key: &str) -> String {
+    term(key).map_or_else(|| key.to_owned(), |t| format!("{} {}", t.romaji, t.kanji))
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::HashSet;
@@ -119,6 +125,17 @@ mod tests {
     fn ikkyu_and_ikkyo_are_distinct() {
         assert_eq!(term("ikkyu").unwrap().kanji, "一級");
         assert_eq!(term("ikkyo").unwrap().kanji, "一教");
+    }
+
+    #[test]
+    fn rank_labels() {
+        assert_eq!(rank_label("nidan"), "nidan 二段");
+        assert_eq!(rank_label("ikkyu"), "ikkyū 一級");
+        assert_eq!(rank_label("nope"), "nope");
+        for k in crate::RANKS {
+            let l = rank_label(k);
+            assert!(l.contains(' ') && !l.is_ascii(), "{k}: {l}");
+        }
     }
 
     #[test]

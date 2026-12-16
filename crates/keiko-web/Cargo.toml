@@ -8,6 +8,7 @@ description = "keiko-nisshi web app: Leptos CSR PWA, built with trunk and served
 
 [dependencies]
 gloo-net = { version = "0.6", default-features = false, features = ["http", "json"] }
+keiko-core = { path = "../keiko-core" }
 leptos = { version = "0.8", features = ["csr"] }
 leptos_router = "0.8"
 serde = { version = "1", features = ["derive"] }
