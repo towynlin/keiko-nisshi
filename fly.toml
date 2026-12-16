@@ -1,9 +1,4 @@
-# fly.toml app configuration file generated for keiko-server-example on 2026-12-15T19:12:56-08:00
-#
-# See https://docs.fly.io/reference/configuration for information about how to use this file.
-#
-
-app = 'keiko-server-example'
+app = 'keiko-server'
 primary_region = 'sjc'
 
 [build]
@@ -16,10 +11,6 @@ primary_region = 'sjc'
   DB_PATH = '/data/keiko.db'
   LISTEN_ADDR = '[::]:8443'
   RUST_LOG = 'info'
-  # Optional day counter. Public here; use `fly secrets` to keep them private.
-  # COUNT_SINCE = 'YYYY-MM-DD'
-  # COUNT_OFFSET_DAYS = '0'
-  # COUNT_TARGET_DAYS = '300'
 
 [[mounts]]
   source = 'data'

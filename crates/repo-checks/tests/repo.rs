@@ -31,3 +31,24 @@ fn server_env_vars_are_documented() {
         missing.join(", ")
     );
 }
+
+#[test]
+fn crates_use_the_workspace_version() {
+    let mut wrong = Vec::new();
+    for dir in std::fs::read_dir(repo().join("crates")).unwrap() {
+        let manifest = dir.unwrap().path().join("Cargo.toml");
+        let Ok(text) = std::fs::read_to_string(&manifest) else {
+            continue;
+        };
+        let doc: toml::Table = text.parse().unwrap();
+        let version = &doc["package"]["version"];
+        if version.get("workspace").and_then(|w| w.as_bool()) != Some(true) {
+            wrong.push(manifest.display().to_string());
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "set `version.workspace = true` in: {}",
+        wrong.join(", ")
+    );
+}
