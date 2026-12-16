@@ -13,6 +13,7 @@ It has one endpoint that appends raw check-in events to SQLite, and it records t
 - **Certificates:** Let's Encrypt via ACME TLS-ALPN-01 on 443 (`rustls-acme`), cached in `/data/acme`. Staging by default. A static PEM cert can be used instead for local runs.
 - **`POST /api/checkin`:** needs `Authorization: Bearer <token>`. The server holds only the token's SHA-256 and compares in constant time. Body: `{"event": "arrive" | "leave" | "manual", "device_time": "<optional string>"}`; unknown fields get `400`. Response: `{"ok": true, "id": "<uuid>", "kx_group": "X25519MLKEM768"}`. Errors: `401` bad token, `400` bad body or `device_time` over 64 chars, `413` body over 1 KiB, `429` over 30 requests/minute (global).
 - **`GET /healthz`:** returns `ok`, unauthenticated.
+- **Web auth (M1):** `GET /login` shows a one-field form; `POST /login` checks the login token (SHA-256, constant time, `401` if wrong, `429` over 10/minute) and sets `__Host-keiko_session` (256-bit random, only its SHA-256 stored in `web_sessions`; `Secure; HttpOnly; SameSite=Strict; Path=/`, 30 days). `POST /logout` deletes the session. `GET /` is a placeholder behind the cookie. Signed links (`?exp=<unix secs>&sig=<hex>`, HMAC-SHA-256, 7 days) grant access to one training session only and set no cookie. Non-`GET` requests with an `Origin` other than `https://$DOMAIN` get `403`. Every response carries `Content-Security-Policy: default-src 'self'` and `X-Content-Type-Options: nosniff`. The ingest token never logs in, and the login token never checks in.
 - **Logs:** JSON lines on stdout. Every handshake failure logs SNI, offered ALPN, offered cipher suites and offered named groups, and writes a `handshake_failures` row. Client IPs are never stored.
 
 ## Configuration
@@ -22,7 +23,9 @@ All configuration is environment variables. Secrets go in `fly secrets`, never i
 | Variable | Default | Meaning |
 |---|---|---|
 | `INGEST_TOKEN_SHA256` | required | Hex SHA-256 of the ingest token |
-| `DOMAIN` | required for ACME | Domain for the certificate, e.g. `checkin.example.com` |
+| `LOGIN_TOKEN_SHA256` | required | Hex SHA-256 of the web login token. Must differ from the ingest token |
+| `LINK_KEY` | required | 64 hex chars (32 random bytes): HMAC key for signed links |
+| `DOMAIN` | required | Domain for the certificate, e.g. `checkin.example.com`. `https://$DOMAIN` is the allowed `Origin`; with a static cert it may include a port, e.g. `localhost:8443` |
 | `ACME_CONTACT` | none | Contact email for Let's Encrypt (`mailto:` is added if missing) |
 | `ACME_PROD` | `false` | `true` uses Let's Encrypt production instead of staging |
 | `ACME_CACHE_DIR` | `/data/acme` | ACME account and certificate cache. Must be on the volume |
@@ -40,15 +43,17 @@ cargo test        # no network; uses an rcgen self-signed cert in place of ACME
 cargo clippy --all-targets -- -D warnings
 ```
 
-The tests check that the key-exchange list is exactly `[X25519MLKEM768]`, that a PQ-only client checks in and gets `200`, that an `X25519`-only client is refused and a `handshake_failures` row is written, that a wrong token gets `401`, and that the ACME classical exception applies only to an exact `acme-tls/1` ALPN.
+The tests check that the key-exchange list is exactly `[X25519MLKEM768]`, that a PQ-only client checks in and gets `200`, that an `X25519`-only client is refused and a `handshake_failures` row is written, that a wrong token gets `401`, that the ACME classical exception applies only to an exact `acme-tls/1` ALPN, and the web auth behavior above (`tests/web_auth.rs`).
 
 ## Run locally with a self-signed cert
 
 ```sh
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 30 \
   -keyout key.pem -out cert.pem -subj /CN=localhost -addext subjectAltName=DNS:localhost
-TOKEN=$(openssl rand -hex 32)
+TOKEN=$(openssl rand -hex 32) LOGIN=$(openssl rand -hex 32)
 INGEST_TOKEN_SHA256=$(printf %s "$TOKEN" | sha256sum | cut -d' ' -f1) \
+LOGIN_TOKEN_SHA256=$(printf %s "$LOGIN" | sha256sum | cut -d' ' -f1) \
+LINK_KEY=$(openssl rand -hex 32) DOMAIN=localhost:8443 \
 TLS_CERT_PEM=cert.pem TLS_KEY_PEM=key.pem DB_PATH=./keiko.db LISTEN_ADDR=127.0.0.1:8443 \
   cargo run --release
 ```
@@ -73,8 +78,11 @@ fly ips allocate-v4
 # Point DOMAIN at the app: A/AAAA records of a custom domain, or <app>.fly.dev.
 
 TOKEN=$(openssl rand -hex 32)          # put this in the Shortcut; don't store it on the server
+LOGIN=$(openssl rand -hex 32)          # keep in a password manager; don't store it on the server
 fly secrets set \
   INGEST_TOKEN_SHA256=$(printf %s "$TOKEN" | sha256sum | cut -d' ' -f1) \
+  LOGIN_TOKEN_SHA256=$(printf %s "$LOGIN" | sha256sum | cut -d' ' -f1) \
+  LINK_KEY=$(openssl rand -hex 32) \
   DOMAIN=checkin.example.com \
   ACME_CONTACT=you@example.com
 fly deploy

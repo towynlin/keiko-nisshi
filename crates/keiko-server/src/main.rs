@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use futures_util::StreamExt;
 use keiko_server::app::{AppState, RateLimiter, router};
+use keiko_server::auth::LinkKey;
 use keiko_server::tls::{AcmeChallenge, TlsConfigs};
 use keiko_server::{CertSource, open_db, server};
 use rustls::pki_types::pem::PemObject;
@@ -24,6 +25,14 @@ fn flag(name: &str) -> bool {
 
 fn required(name: &str) -> String {
     var(name).unwrap_or_else(|| panic!("environment variable {name} is required"))
+}
+
+/// A required 32-byte value given as 64 hex characters.
+fn hex32(name: &str) -> [u8; 32] {
+    hex::decode(required(name).trim())
+        .ok()
+        .and_then(|b| b.try_into().ok())
+        .unwrap_or_else(|| panic!("{name} must be 64 hex characters"))
 }
 
 fn static_cert(cert: &str, key: &str) -> CertSource {
@@ -117,10 +126,14 @@ async fn run(db_path: PathBuf) {
         )
         .init();
 
-    let ingest_token_sha256: [u8; 32] = hex::decode(required("INGEST_TOKEN_SHA256").trim())
-        .ok()
-        .and_then(|b| b.try_into().ok())
-        .expect("INGEST_TOKEN_SHA256 must be 64 hex characters");
+    let ingest_token_sha256 = hex32("INGEST_TOKEN_SHA256");
+    let login_token_sha256 = hex32("LOGIN_TOKEN_SHA256");
+    assert!(
+        ingest_token_sha256 != login_token_sha256,
+        "LOGIN_TOKEN_SHA256 and INGEST_TOKEN_SHA256 must differ"
+    );
+    let link_key = LinkKey::new(hex32("LINK_KEY"));
+    let origin = format!("https://{}", required("DOMAIN"));
     let listen = var("LISTEN_ADDR").unwrap_or_else(|| "[::]:8443".into());
 
     let (certs, acme) = match (var("TLS_CERT_PEM"), var("TLS_KEY_PEM")) {
@@ -136,6 +149,10 @@ async fn run(db_path: PathBuf) {
         db: db.clone(),
         ingest_token_sha256,
         limiter: Arc::new(RateLimiter::new(30, Duration::from_secs(60))),
+        login_token_sha256,
+        login_limiter: Arc::new(RateLimiter::new(10, Duration::from_secs(60))),
+        link_key,
+        origin,
     };
     let listener = tokio::net::TcpListener::bind(&listen).await.expect("bind");
     tracing::info!(listen, "listening");

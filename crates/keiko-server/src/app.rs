@@ -1,4 +1,4 @@
-//! HTTP routes: `POST /api/checkin` and `GET /healthz`.
+//! HTTP routes: `POST /api/checkin`, `GET /healthz`, and the web auth routes in `auth`.
 
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 use axum::body::Bytes;
 use axum::extract::{DefaultBodyLimit, Extension, State};
 use axum::http::{HeaderMap, StatusCode, header};
+use axum::middleware;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
@@ -13,6 +14,8 @@ use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use sqlx::SqlitePool;
 use subtle::ConstantTimeEq;
+
+use crate::auth::{self, LinkKey};
 
 /// TLS parameters of the connection a request arrived on.
 #[derive(Clone, Debug)]
@@ -28,7 +31,16 @@ pub struct AppState {
     pub db: SqlitePool,
     /// SHA-256 of the ingest token. The token itself is never stored.
     pub ingest_token_sha256: [u8; 32],
+    /// Limits `POST /api/checkin`.
     pub limiter: Arc<RateLimiter>,
+    /// SHA-256 of the web login token. Never accepted by `/api/checkin`.
+    pub login_token_sha256: [u8; 32],
+    /// Limits `POST /login`.
+    pub login_limiter: Arc<RateLimiter>,
+    /// HMAC key for signed links.
+    pub link_key: LinkKey,
+    /// Expected `Origin` of state-changing requests, e.g. `https://keiko.example.com`.
+    pub origin: String,
 }
 
 /// Fixed-window, global, in-memory rate limiter.
@@ -64,6 +76,16 @@ pub fn router(state: AppState) -> Router {
             "/api/checkin",
             post(checkin).layer(DefaultBodyLimit::max(MAX_BODY_BYTES)),
         )
+        .route("/", get(auth::home))
+        .route(
+            "/login",
+            get(auth::login_page)
+                .post(auth::login)
+                .layer(DefaultBodyLimit::max(MAX_BODY_BYTES)),
+        )
+        .route("/logout", post(auth::logout))
+        .layer(middleware::from_fn_with_state(state.clone(), auth::csrf))
+        .layer(middleware::from_fn(auth::security_headers))
         .with_state(state)
 }
 

@@ -3,7 +3,7 @@ all-features = false
 
 [advisories]
 ignore = [
-  # chrono unmaintained; no fix. Direct dep plus transitive via rustls-acme.
+  # chrono unmaintained; no fix. Transitive only, via rustls-acme 0.15 (unconditional dep).
   { id = "RUSTSEC-2026-0543", reason = "no maintained replacement in our dep tree yet" },
 ]
 

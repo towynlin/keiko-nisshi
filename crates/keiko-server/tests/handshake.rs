@@ -1,90 +1,15 @@
 //! End-to-end over real TLS with a self-signed rcgen cert in place of ACME.
 
-use std::sync::Arc;
+mod common;
+
 use std::time::Duration;
 
-use keiko_server::app::{AppState, RateLimiter, router};
-use keiko_server::tls::{ACME_TLS_ALPN, AcmeChallenge, TlsConfigs};
-use keiko_server::{CertSource, migrate, server};
-use rustls::crypto::{CryptoProvider, SupportedKxGroup, aws_lc_rs};
-use rustls::pki_types::{CertificateDer, PrivateKeyDer, ServerName};
-use sha2::{Digest, Sha256};
+use common::{Server, TOKEN, connect, start};
+use keiko_server::tls::{ACME_TLS_ALPN, AcmeChallenge};
+use rustls::crypto::aws_lc_rs;
 use sqlx::SqlitePool;
-use sqlx::sqlite::SqlitePoolOptions;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::{TcpListener, TcpStream};
-use tokio_rustls::TlsConnector;
-
-const TOKEN: &str = "test-token-not-a-secret";
-
-struct Server {
-    addr: std::net::SocketAddr,
-    cert: CertificateDer<'static>,
-    db: SqlitePool,
-}
-
-async fn start(acme: AcmeChallenge) -> Server {
-    let key = rcgen::generate_simple_self_signed(vec!["localhost".into()]).unwrap();
-    let cert = key.cert.der().clone();
-    let certified = rustls::sign::CertifiedKey::from_der(
-        vec![cert.clone()],
-        PrivateKeyDer::Pkcs8(key.key_pair.serialize_der().into()),
-        &aws_lc_rs::default_provider(),
-    )
-    .unwrap();
-    let tls = Arc::new(TlsConfigs::new(
-        CertSource::Static(certified).resolver(),
-        acme,
-    ));
-
-    // One connection that never expires, so the in-memory database persists.
-    let db = SqlitePoolOptions::new()
-        .max_connections(1)
-        .idle_timeout(None)
-        .max_lifetime(None)
-        .connect("sqlite::memory:")
-        .await
-        .unwrap();
-    migrate(&db).await.unwrap();
-
-    let state = AppState {
-        db: db.clone(),
-        ingest_token_sha256: Sha256::digest(TOKEN).into(),
-        limiter: Arc::new(RateLimiter::new(30, Duration::from_secs(60))),
-    };
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let addr = listener.local_addr().unwrap();
-    tokio::spawn(server::serve(listener, tls, router(state), db.clone()));
-    Server { addr, cert, db }
-}
-
-async fn connect(
-    s: &Server,
-    groups: Vec<&'static dyn SupportedKxGroup>,
-    alpn: &[&[u8]],
-) -> std::io::Result<tokio_rustls::client::TlsStream<TcpStream>> {
-    let provider = CryptoProvider {
-        kx_groups: groups,
-        ..aws_lc_rs::default_provider()
-    };
-    let mut roots = rustls::RootCertStore::empty();
-    roots.add(s.cert.clone()).unwrap();
-    let mut config = rustls::ClientConfig::builder_with_provider(Arc::new(provider))
-        .with_safe_default_protocol_versions()
-        .unwrap()
-        .with_root_certificates(roots)
-        .with_no_client_auth();
-    config.alpn_protocols = alpn.iter().map(|a| a.to_vec()).collect();
-    let tcp = TcpStream::connect(s.addr).await?;
-    let name = ServerName::try_from("localhost").unwrap();
-    let mut stream = TlsConnector::from(Arc::new(config))
-        .connect(name, tcp)
-        .await?;
-    // TLS 1.3 servers report most handshake errors only after the client's Finished,
-    // so do a round trip to surface them.
-    stream.flush().await?;
-    Ok(stream)
-}
+use tokio::net::TcpStream;
 
 /// Returns (status, body).
 async fn post_checkin(s: &Server, token: &str, body: &str) -> (u16, String) {
