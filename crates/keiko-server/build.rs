@@ -3,6 +3,8 @@
 //!
 //! Without `dist/`, release builds fail. Debug builds embed `keiko-web/public`
 //! plus a stub `index.html` that says how to build the bundle.
+//!
+//! Also embeds `seed/requirements/*.toml` as `$OUT_DIR/seed_requirements.rs`.
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -49,6 +51,27 @@ fn main() {
     }
     code.push_str("];\n");
     fs::write(out.join("web_assets.rs"), code).unwrap();
+    seed_requirements(&manifest, &out);
+}
+
+fn seed_requirements(manifest: &Path, out: &Path) {
+    let dir = manifest.join("../../seed/requirements");
+    println!("cargo::rerun-if-changed={}", dir.display());
+    let mut files: Vec<PathBuf> = fs::read_dir(&dir)
+        .expect("read seed/requirements")
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.extension().is_some_and(|x| x == "toml"))
+        .collect();
+    files.sort();
+    let mut code =
+        String::from("/// `(file name, contents)`.\npub static FILES: &[(&str, &str)] = &[\n");
+    for path in &files {
+        let name = path.file_name().unwrap().to_string_lossy();
+        let path = fs::canonicalize(path).unwrap();
+        writeln!(code, "    ({name:?}, include_str!({:?})),", path.display()).unwrap();
+    }
+    code.push_str("];\n");
+    fs::write(out.join("seed_requirements.rs"), code).unwrap();
 }
 
 /// Adds every file under `dir`, skipping dotfiles (e.g. trunk's `.trunk-lock`, `.stage/`).

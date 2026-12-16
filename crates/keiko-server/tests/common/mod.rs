@@ -80,6 +80,8 @@ pub async fn start_with_count(
     store::upsert_home_dojo(&db, "Test Dōjō", &home_tz)
         .await
         .unwrap();
+    let seed = keiko_server::seed::embedded().unwrap();
+    keiko_server::seed::load(&db, &seed).await.unwrap();
 
     let state = AppState {
         db: db.clone(),

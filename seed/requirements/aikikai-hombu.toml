@@ -1,0 +1,67 @@
+# Aikikai Hombu Dōjō examination guidelines.
+# Each entry is the rank being worked toward, counted from the previous rank.
+# Godan and above are not on the page, so they have no entry.
+
+[org]
+id = "aikikai-hombu"
+name = "Aikikai Hombu Dōjō"
+url = "https://aikikai.or.jp/eng/"
+
+[[requirements]]
+rank = "gokyu"
+min_days = 30
+status = "verified"
+source_url = "https://aikikai.or.jp/eng/hombudojo/grading/"
+
+[[requirements]]
+rank = "yonkyu"
+min_days = 40
+status = "verified"
+source_url = "https://aikikai.or.jp/eng/hombudojo/grading/"
+
+[[requirements]]
+rank = "sankyu"
+min_days = 50
+status = "verified"
+source_url = "https://aikikai.or.jp/eng/hombudojo/grading/"
+
+[[requirements]]
+rank = "nikyu"
+min_days = 50
+status = "verified"
+source_url = "https://aikikai.or.jp/eng/hombudojo/grading/"
+
+[[requirements]]
+rank = "ikkyu"
+min_days = 60
+status = "verified"
+source_url = "https://aikikai.or.jp/eng/hombudojo/grading/"
+
+[[requirements]]
+rank = "shodan"
+min_days = 70
+status = "verified"
+source_url = "https://aikikai.or.jp/eng/hombudojo/grading/"
+other = { min_age = 15 }
+
+[[requirements]]
+rank = "nidan"
+min_days = 200
+min_months = 12
+status = "verified"
+source_url = "https://aikikai.or.jp/eng/hombudojo/grading/"
+
+[[requirements]]
+rank = "sandan"
+min_days = 300
+min_months = 24
+status = "verified"
+source_url = "https://aikikai.or.jp/eng/hombudojo/grading/"
+
+[[requirements]]
+rank = "yondan"
+min_days = 400
+min_months = 36
+status = "verified"
+source_url = "https://aikikai.or.jp/eng/hombudojo/grading/"
+other = { min_age = 22 }

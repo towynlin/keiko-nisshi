@@ -33,6 +33,7 @@ maud = "0.28.0"
 ciborium = "0.2"
 base64 = "0.22"
 aws-lc-rs = "1.20"
+toml = "1.2"
 
 [dev-dependencies]
 rcgen = "0.13"

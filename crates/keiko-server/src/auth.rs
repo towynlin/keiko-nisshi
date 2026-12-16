@@ -118,6 +118,26 @@ impl FromRequestParts<AppState> for User {
     }
 }
 
+/// The signed-in user, for JSON APIs. Without a valid session cookie: `401`
+/// `{"ok": false, "error": "unauthorized"}`.
+pub struct ApiUser;
+
+impl FromRequestParts<AppState> for ApiUser {
+    type Rejection = Response;
+
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Response> {
+        if has_valid_session(state, &parts.headers).await? {
+            Ok(ApiUser)
+        } else {
+            Err((
+                StatusCode::UNAUTHORIZED,
+                axum::Json(serde_json::json!({ "ok": false, "error": "unauthorized" })),
+            )
+                .into_response())
+        }
+    }
+}
+
 /// Access to one training session: a valid cookie, or a valid signed link
 /// (`?exp=…&sig=…`) for exactly the `{session_id}` path parameter. A link sets no cookie.
 /// Rejections: `403` for a bad or expired link, otherwise `303` to `/login`.

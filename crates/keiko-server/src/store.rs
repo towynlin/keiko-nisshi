@@ -1,9 +1,13 @@
-//! Queries on the DESIGN §6 tables: dōjō, sessions, entries, and the question asked at Leave.
+//! Queries on the DESIGN §6 tables: dōjō, sessions, entries, the question asked at Leave,
+//! and ranks, memberships, organizations and requirements.
 
 use jiff::Timestamp;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
-use keiko_core::{EntryKind, QUESTIONS, Question, SessionType, Source, pick_question};
+use keiko_core::{
+    EntryKind, Membership, QUESTIONS, Question, RANKS, Rank, Requirement, SessionType, Source,
+    pick_question,
+};
 use sqlx::{SqliteConnection, SqliteExecutor, SqlitePool};
 
 use crate::rfc3339;
@@ -368,6 +372,260 @@ pub async fn ask_question(
     .execute(&mut *conn)
     .await?;
     Ok(q)
+}
+
+/// An `organizations` row.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OrgInfo {
+    pub id: String,
+    pub name: String,
+    pub url: Option<String>,
+    pub parent_id: Option<String>,
+}
+
+/// A `rank_requirements` row: the core requirement plus its `other` JSON checklist.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RequirementInfo {
+    pub requirement: Requirement,
+    /// JSON text, e.g. `{"min_age":15}`.
+    pub other: Option<String>,
+}
+
+/// Insert or update an org's name and url. `parent_id` is left to `set_org_parent`.
+pub async fn upsert_org(db: impl SqliteExecutor<'_>, o: &OrgInfo) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO organizations (id, name, url) VALUES (?, ?, ?) \
+         ON CONFLICT (id) DO UPDATE SET name = excluded.name, url = excluded.url",
+    )
+    .bind(&o.id)
+    .bind(&o.name)
+    .bind(&o.url)
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+pub async fn set_org_parent(
+    db: impl SqliteExecutor<'_>,
+    id: &str,
+    parent_id: Option<&str>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("UPDATE organizations SET parent_id = ? WHERE id = ?")
+        .bind(parent_id)
+        .bind(id)
+        .execute(db)
+        .await?;
+    Ok(())
+}
+
+/// Insert or update a requirement, keyed by (`org_id`, `rank`).
+pub async fn upsert_requirement(
+    db: impl SqliteExecutor<'_>,
+    r: &RequirementInfo,
+) -> Result<(), sqlx::Error> {
+    let q = &r.requirement;
+    sqlx::query(
+        "INSERT INTO rank_requirements \
+         (org_id, rank, min_days, min_months, count_mode, counts_from, other, source_url, status) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) \
+         ON CONFLICT (org_id, rank) DO UPDATE SET min_days = excluded.min_days, \
+         min_months = excluded.min_months, count_mode = excluded.count_mode, \
+         counts_from = excluded.counts_from, other = excluded.other, \
+         source_url = excluded.source_url, status = excluded.status",
+    )
+    .bind(&q.org_id)
+    .bind(&q.rank)
+    .bind(q.min_days)
+    .bind(q.min_months)
+    .bind(q.count_mode.as_str())
+    .bind(q.counts_from.as_str())
+    .bind(&r.other)
+    .bind(&q.source_url)
+    .bind(q.status.as_str())
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+/// Every organization, by id.
+pub async fn organizations(db: impl SqliteExecutor<'_>) -> Result<Vec<OrgInfo>, sqlx::Error> {
+    let rows: Vec<(String, String, Option<String>, Option<String>)> =
+        sqlx::query_as("SELECT id, name, url, parent_id FROM organizations ORDER BY id")
+            .fetch_all(db)
+            .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(id, name, url, parent_id)| OrgInfo {
+            id,
+            name,
+            url,
+            parent_id,
+        })
+        .collect())
+}
+
+type RequirementSqlRow = (
+    String,
+    String,
+    Option<u32>,
+    Option<u32>,
+    String,
+    String,
+    Option<String>,
+    Option<String>,
+    String,
+);
+
+/// Every requirement, by org and ladder order.
+pub async fn requirements(
+    db: impl SqliteExecutor<'_>,
+) -> Result<Vec<RequirementInfo>, sqlx::Error> {
+    let rows: Vec<RequirementSqlRow> = sqlx::query_as(
+        "SELECT org_id, rank, min_days, min_months, count_mode, counts_from, other, \
+         source_url, status FROM rank_requirements ORDER BY org_id",
+    )
+    .fetch_all(db)
+    .await?;
+    let mut out = rows
+        .into_iter()
+        .map(|r| {
+            Ok(RequirementInfo {
+                requirement: Requirement {
+                    count_mode: decode(&r.4)?,
+                    counts_from: decode(&r.5)?,
+                    status: decode(&r.8)?,
+                    org_id: r.0,
+                    rank: r.1,
+                    min_days: r.2,
+                    min_months: r.3,
+                    source_url: r.7,
+                },
+                other: r.6,
+            })
+        })
+        .collect::<Result<Vec<_>, sqlx::Error>>()?;
+    let ladder = |r: &str| RANKS.iter().position(|x| *x == r).unwrap_or(usize::MAX);
+    out.sort_by(|a, b| {
+        (&a.requirement.org_id, ladder(&a.requirement.rank))
+            .cmp(&(&b.requirement.org_id, ladder(&b.requirement.rank)))
+    });
+    Ok(out)
+}
+
+/// Non-deleted memberships.
+pub async fn memberships(db: impl SqliteExecutor<'_>) -> Result<Vec<Membership>, sqlx::Error> {
+    sqlx::query_as::<_, (String, String, Option<String>)>(
+        "SELECT org_id, joined_on, left_on FROM memberships WHERE deleted = 0",
+    )
+    .fetch_all(db)
+    .await?
+    .into_iter()
+    .map(|(org_id, joined, left)| {
+        Ok(Membership {
+            org_id,
+            joined_on: decode(&joined)?,
+            left_on: left.as_deref().map(decode).transpose()?,
+        })
+    })
+    .collect()
+}
+
+/// A non-deleted `ranks` row.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StoredRank {
+    pub id: String,
+    pub rank: Rank,
+}
+
+/// The current rank: the latest `awarded_on`, then the highest on the ladder.
+pub async fn current_rank(db: impl SqliteExecutor<'_>) -> Result<Option<StoredRank>, sqlx::Error> {
+    type Row = (String, String, String, Option<String>, Option<String>, i64);
+    let rows: Vec<Row> = sqlx::query_as(
+        "SELECT id, rank, awarded_on, registered_on, org_id, days_before_app FROM ranks \
+         WHERE user_id = ? AND deleted = 0 \
+         AND awarded_on = (SELECT MAX(awarded_on) FROM ranks WHERE user_id = ? AND deleted = 0)",
+    )
+    .bind(USER_ID)
+    .bind(USER_ID)
+    .fetch_all(db)
+    .await?;
+    let ladder = |r: &str| RANKS.iter().position(|x| *x == r);
+    let Some(r) = rows.into_iter().max_by_key(|r| (ladder(&r.1), r.0.clone())) else {
+        return Ok(None);
+    };
+    Ok(Some(StoredRank {
+        rank: Rank {
+            awarded_on: decode(&r.2)?,
+            registered_on: r.3.as_deref().map(decode).transpose()?,
+            org_id: r.4,
+            days_before_app: u32::try_from(r.5).map_err(|e| sqlx::Error::Decode(Box::new(e)))?,
+            rank: r.1,
+        },
+        id: r.0,
+    }))
+}
+
+/// A rank to insert. Ranks are normally written through sync; tests use this.
+pub struct NewRank<'a> {
+    pub rank: &'a str,
+    pub awarded_on: Date,
+    pub org_id: Option<&'a str>,
+    pub registered_on: Option<Date>,
+    pub notes: Option<&'a str>,
+    pub days_before_app: u32,
+}
+
+/// Insert a rank. Returns its new UUIDv7 id.
+pub async fn insert_rank(
+    db: impl SqliteExecutor<'_>,
+    r: &NewRank<'_>,
+) -> Result<String, sqlx::Error> {
+    let id = uuid::Uuid::now_v7().to_string();
+    sqlx::query(
+        "INSERT INTO ranks (id, user_id, rank, awarded_on, org_id, registered_on, notes, \
+         days_before_app, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    )
+    .bind(&id)
+    .bind(USER_ID)
+    .bind(r.rank)
+    .bind(r.awarded_on.to_string())
+    .bind(r.org_id)
+    .bind(r.registered_on.map(|d| d.to_string()))
+    .bind(r.notes)
+    .bind(r.days_before_app)
+    .bind(crate::now_rfc3339())
+    .execute(db)
+    .await?;
+    Ok(id)
+}
+
+/// A membership to insert. Normally written through sync; tests use this.
+pub struct NewMembership<'a> {
+    pub org_id: &'a str,
+    pub dojo_id: Option<&'a str>,
+    pub joined_on: Date,
+    pub left_on: Option<Date>,
+}
+
+/// Insert a membership. Returns its new UUIDv7 id.
+pub async fn insert_membership(
+    db: impl SqliteExecutor<'_>,
+    m: &NewMembership<'_>,
+) -> Result<String, sqlx::Error> {
+    let id = uuid::Uuid::now_v7().to_string();
+    sqlx::query(
+        "INSERT INTO memberships (id, org_id, dojo_id, joined_on, left_on, updated_at) \
+         VALUES (?, ?, ?, ?, ?, ?)",
+    )
+    .bind(&id)
+    .bind(m.org_id)
+    .bind(m.dojo_id)
+    .bind(m.joined_on.to_string())
+    .bind(m.left_on.map(|d| d.to_string()))
+    .bind(crate::now_rfc3339())
+    .execute(db)
+    .await?;
+    Ok(id)
 }
 
 #[cfg(test)]

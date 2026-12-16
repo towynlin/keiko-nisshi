@@ -1520,6 +1520,7 @@ dependencies = [
  "subtle",
  "tokio",
  "tokio-rustls",
+ "toml",
  "tracing",
  "tracing-subscriber",
  "uuid",

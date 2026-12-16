@@ -106,7 +106,9 @@ CREATE TABLE memberships (              -- organizations change; history is kept
   org_id      TEXT NOT NULL REFERENCES organizations(id),
   dojo_id     TEXT REFERENCES dojos(id),
   joined_on   DATE NOT NULL,
-  left_on     DATE
+  left_on     DATE,
+  updated_at  TIMESTAMP NOT NULL,       -- sync
+  deleted     BOOLEAN NOT NULL DEFAULT 0
 );
 
 CREATE TABLE ranks (
@@ -116,7 +118,10 @@ CREATE TABLE ranks (
   awarded_on  DATE NOT NULL,
   org_id      TEXT REFERENCES organizations(id),  -- who awarded it
   registered_on DATE,                   -- Hombu registration date, if different
-  notes       TEXT
+  notes       TEXT,
+  days_before_app INTEGER NOT NULL DEFAULT 0,  -- backfill: practice since this rank, before the app
+  updated_at  TIMESTAMP NOT NULL,       -- sync
+  deleted     BOOLEAN NOT NULL DEFAULT 0
 );
 
 CREATE TABLE rank_requirements (
@@ -184,7 +189,7 @@ CREATE TABLE summaries (                -- 振り返り output
 
 | Org | 三段 sandan | Status |
 |---|---|---|
-| Aikikai Hombu Dōjō | 2 years and 300 days since nidan | from aikikai.or.jp |
+| Aikikai Hombu Dōjō | 2 years and 300 days since nidan | verified, [aikikai.or.jp](https://aikikai.or.jp/eng/hombudojo/grading/) |
 | Aikido Shimbokukai | members-only | inherits Aikikai Hombu until verified |
 
 Other organizations differ widely (some require 500+ days, seminars per year, or essays), which is why requirements are per organization and carry a source.

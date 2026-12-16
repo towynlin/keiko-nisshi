@@ -1,6 +1,7 @@
 # Directory Update Log
 
 ## 2026-12-16
+* **Update**: [DESIGN §6](DESIGN.md#6-data-model): `ranks` gains `days_before_app`; `ranks` and `memberships` gain sync columns. Seeded Aikikai Hombu requirements (gokyū–yondan) from its grading page (issue #33).
 * **Creation**: Added [ADR 0004](adr/0004-frontend.md) and `crates/keiko-web`, a Leptos CSR PWA shell served under `/app/` (issue #31).
 * **Update**: [DESIGN §8](DESIGN.md#8-cryptography-and-auth--post-quantum-policy): passkeys implemented with ML-DSA verified by aws-lc-rs (webauthn-rs has no ML-DSA); `PASSKEY_STRICT=false` is the documented ES256 exception (issue #32).
 * **Creation**: Added the [M2 plan](plans/m2.md) and issues #28–#39. M2 starts before M1's exit criteria, at the user's request.

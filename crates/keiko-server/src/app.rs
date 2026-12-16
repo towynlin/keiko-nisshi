@@ -1,5 +1,5 @@
 //! HTTP routes: `POST /api/checkin`, `GET /healthz`, the web auth routes in `auth`,
-//! the pages in `web`, and the PWA and `GET /api/me` in `web_app`.
+//! the pages in `web`, the PWA and `GET /api/me` in `web_app`, and the rank APIs in `ranks`.
 
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -22,7 +22,7 @@ use keiko_core::{CheckinEvent, LastSession, Question, SessionAction, SessionType
 
 use crate::auth::{self, LinkKey};
 use crate::web::home::CountConfig;
-use crate::{store, web, web_app};
+use crate::{ranks, store, web, web_app};
 
 /// TLS parameters of the connection a request arrived on.
 #[derive(Clone, Debug)]
@@ -86,6 +86,8 @@ pub fn router(state: AppState) -> Router {
     Router::new()
         .route("/healthz", get(|| async { "ok" }))
         .route("/api/me", get(web_app::me))
+        .route("/api/progress", get(ranks::progress))
+        .route("/api/requirements", get(ranks::requirements))
         .merge(web_app::routes())
         .route(
             "/api/checkin",
