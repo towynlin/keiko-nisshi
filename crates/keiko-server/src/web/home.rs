@@ -16,8 +16,9 @@ use serde::Deserialize;
 use crate::app::AppState;
 use crate::auth::User;
 use crate::ranks;
-use crate::store::{self, HOME_DOJO_ID, NewSession, Session, StoredRank};
+use crate::store::{self, NewSession, Session, StoredRank};
 use crate::web::layout::{Markup, page};
+use keiko_core::sync::HOME_DOJO_ID;
 
 /// How many recent sessions the home page lists.
 pub const RECENT: i64 = 14;

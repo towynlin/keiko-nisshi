@@ -1,5 +1,6 @@
 //! HTTP routes: `POST /api/checkin`, `GET /healthz`, the web auth routes in `auth`,
-//! the pages in `web`, the PWA and `GET /api/me` in `web_app`, and the rank APIs in `ranks`.
+//! the pages in `web`, the PWA and `GET /api/me` in `web_app`, the rank APIs in `ranks`,
+//! and `POST /api/sync` in `sync`.
 
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -18,11 +19,12 @@ use subtle::ConstantTimeEq;
 
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
+use keiko_core::sync::HOME_DOJO_ID;
 use keiko_core::{CheckinEvent, LastSession, Question, SessionAction, SessionType, session_action};
 
 use crate::auth::{self, LinkKey};
 use crate::web::home::CountConfig;
-use crate::{ranks, store, web, web_app};
+use crate::{ranks, store, sync, web, web_app};
 
 /// TLS parameters of the connection a request arrived on.
 #[derive(Clone, Debug)]
@@ -92,6 +94,10 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/api/checkin",
             post(checkin).layer(DefaultBodyLimit::max(MAX_BODY_BYTES)),
+        )
+        .route(
+            "/api/sync",
+            post(sync::sync).layer(DefaultBodyLimit::max(sync::MAX_SYNC_BYTES)),
         )
         .route("/", get(web::home::home))
         .route(
@@ -318,7 +324,7 @@ async fn record_checkin(state: &AppState, raw: &RawCheckin<'_>) -> Result<Reply,
         });
     };
 
-    let last = store::last_session(&mut *tx, store::HOME_DOJO_ID).await?;
+    let last = store::last_session(&mut *tx, HOME_DOJO_ID).await?;
     let last_ref = last.as_ref().map(|s| LastSession {
         id: &s.id,
         local_date: s.local_date,
@@ -331,7 +337,7 @@ async fn record_checkin(state: &AppState, raw: &RawCheckin<'_>) -> Result<Reply,
             ended_at,
         } => {
             let new = store::NewSession {
-                dojo_id: store::HOME_DOJO_ID,
+                dojo_id: HOME_DOJO_ID,
                 session_type: SessionType::Class,
                 local_date,
                 source: event.source(),

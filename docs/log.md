@@ -1,6 +1,7 @@
 # Directory Update Log
 
 ## 2026-12-16
+* **Update**: [DESIGN §6–7](DESIGN.md#7-offline-and-sync): `dojos`, `events` and `sessions` gain sync columns; `POST /api/sync` and the `change_log` cursor are implemented (issue #34).
 * **Update**: [DESIGN §6](DESIGN.md#6-data-model): `ranks` gains `days_before_app`; `ranks` and `memberships` gain sync columns. Seeded Aikikai Hombu requirements (gokyū–yondan) from its grading page (issue #33).
 * **Creation**: Added [ADR 0004](adr/0004-frontend.md) and `crates/keiko-web`, a Leptos CSR PWA shell served under `/app/` (issue #31).
 * **Update**: [DESIGN §8](DESIGN.md#8-cryptography-and-auth--post-quantum-policy): passkeys implemented with ML-DSA verified by aws-lc-rs (webauthn-rs has no ML-DSA); `PASSKEY_STRICT=false` is the documented ES256 exception (issue #32).

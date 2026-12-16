@@ -4,6 +4,7 @@
 use jiff::Timestamp;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
+use keiko_core::sync::HOME_DOJO_ID;
 use keiko_core::{
     EntryKind, Membership, QUESTIONS, Question, RANKS, Rank, Requirement, SessionType, Source,
     pick_question,
@@ -14,8 +15,6 @@ use crate::rfc3339;
 
 /// The single user, until M2 adds accounts.
 pub const USER_ID: &str = "me";
-/// Fixed id of the home dōjō row.
-pub const HOME_DOJO_ID: &str = "home";
 /// How many recent prompt keys `pick_question` avoids.
 pub const RECENT_PROMPTS: i64 = 5;
 
@@ -24,7 +23,8 @@ pub fn home_timezone(name: &str) -> Result<TimeZone, jiff::Error> {
     TimeZone::get(name)
 }
 
-/// Insert or update the home dōjō row (`id = 'home'`, `is_home = 1`).
+/// Insert or update the home dōjō row (`id = 'home'`, `is_home = 1`, not deleted).
+/// Bumps `updated_at` only when something changes, so restarts don't resync it.
 pub async fn upsert_home_dojo(
     db: &SqlitePool,
     name: &str,
@@ -32,13 +32,16 @@ pub async fn upsert_home_dojo(
 ) -> Result<(), sqlx::Error> {
     let tz_name = tz.iana_name().unwrap_or("UTC");
     sqlx::query(
-        "INSERT INTO dojos (id, name, timezone, is_home) VALUES (?, ?, ?, 1) \
+        "INSERT INTO dojos (id, name, timezone, is_home, updated_at) VALUES (?, ?, ?, 1, ?) \
          ON CONFLICT (id) DO UPDATE SET name = excluded.name, timezone = excluded.timezone, \
-         is_home = 1",
+         is_home = 1, deleted = 0, updated_at = excluded.updated_at \
+         WHERE name IS NOT excluded.name OR timezone IS NOT excluded.timezone \
+         OR is_home = 0 OR deleted = 1",
     )
     .bind(HOME_DOJO_ID)
     .bind(name)
     .bind(tz_name)
+    .bind(crate::now_rfc3339())
     .execute(db)
     .await?;
     Ok(())
@@ -96,13 +99,13 @@ fn session_from_row(r: SessionRow) -> Result<Session, sqlx::Error> {
     })
 }
 
-/// The most recent session at `dojo_id`.
+/// The most recent non-deleted session at `dojo_id`.
 pub async fn last_session(
     db: impl SqliteExecutor<'_>,
     dojo_id: &str,
 ) -> Result<Option<Session>, sqlx::Error> {
     sqlx::query_as::<_, SessionRow>(select_sessions!(
-        "WHERE user_id = ? AND dojo_id = ? ORDER BY local_date DESC, \
+        "WHERE user_id = ? AND dojo_id = ? AND deleted = 0 ORDER BY local_date DESC, \
          COALESCE(started_at, ended_at) DESC, id DESC LIMIT 1"
     ))
     .bind(USER_ID)
@@ -113,13 +116,13 @@ pub async fn last_session(
     .transpose()
 }
 
-/// The `limit` most recent sessions at any dōjō, newest first.
+/// The `limit` most recent non-deleted sessions at any dōjō, newest first.
 pub async fn recent_sessions(
     db: impl SqliteExecutor<'_>,
     limit: i64,
 ) -> Result<Vec<Session>, sqlx::Error> {
     sqlx::query_as::<_, SessionRow>(select_sessions!(
-        "WHERE user_id = ? ORDER BY local_date DESC, \
+        "WHERE user_id = ? AND deleted = 0 ORDER BY local_date DESC, \
          COALESCE(started_at, ended_at) DESC, id DESC LIMIT ?"
     ))
     .bind(USER_ID)
@@ -131,31 +134,35 @@ pub async fn recent_sessions(
     .collect()
 }
 
-/// One session by id.
+/// One non-deleted session by id.
 pub async fn session(
     db: impl SqliteExecutor<'_>,
     id: &str,
 ) -> Result<Option<Session>, sqlx::Error> {
-    sqlx::query_as::<_, SessionRow>(select_sessions!("WHERE user_id = ? AND id = ?"))
-        .bind(USER_ID)
-        .bind(id)
-        .fetch_optional(db)
-        .await?
-        .map(session_from_row)
-        .transpose()
+    sqlx::query_as::<_, SessionRow>(select_sessions!(
+        "WHERE user_id = ? AND id = ? AND deleted = 0"
+    ))
+    .bind(USER_ID)
+    .bind(id)
+    .fetch_optional(db)
+    .await?
+    .map(session_from_row)
+    .transpose()
 }
 
-/// (`local_date`, `type`) of every session, for `keiko_core::count_days`.
+/// (`local_date`, `type`) of every non-deleted session, for `keiko_core::count_days`.
 pub async fn session_days(
     db: impl SqliteExecutor<'_>,
 ) -> Result<Vec<(Date, SessionType)>, sqlx::Error> {
-    sqlx::query_as::<_, (String, String)>("SELECT local_date, type FROM sessions WHERE user_id = ?")
-        .bind(USER_ID)
-        .fetch_all(db)
-        .await?
-        .into_iter()
-        .map(|(d, t)| Ok((decode(&d)?, decode(&t)?)))
-        .collect()
+    sqlx::query_as::<_, (String, String)>(
+        "SELECT local_date, type FROM sessions WHERE user_id = ? AND deleted = 0",
+    )
+    .bind(USER_ID)
+    .fetch_all(db)
+    .await?
+    .into_iter()
+    .map(|(d, t)| Ok((decode(&d)?, decode(&t)?)))
+    .collect()
 }
 
 /// Ids of the `limit` most recent sessions (as in `recent_sessions`) that have a
@@ -166,7 +173,7 @@ pub async fn reflected_recent(
 ) -> Result<Vec<String>, sqlx::Error> {
     sqlx::query_scalar(
         "SELECT DISTINCT session_id FROM entries WHERE kind = ? AND deleted = 0 \
-         AND session_id IN (SELECT id FROM sessions WHERE user_id = ? ORDER BY local_date DESC, \
+         AND session_id IN (SELECT id FROM sessions WHERE user_id = ? AND deleted = 0 ORDER BY local_date DESC, \
          COALESCE(started_at, ended_at) DESC, id DESC LIMIT ?)",
     )
     .bind(EntryKind::Reflection.as_str())
@@ -226,10 +233,11 @@ pub async fn set_ended_at(
     Ok(())
 }
 
-/// Body of the most recent non-deleted `intention` entry.
+/// Body of the most recent non-deleted `intention` entry not on a deleted session.
 pub async fn latest_intention(db: impl SqliteExecutor<'_>) -> Result<Option<String>, sqlx::Error> {
     sqlx::query_scalar(
         "SELECT body FROM entries WHERE kind = ? AND deleted = 0 \
+         AND NOT EXISTS (SELECT 1 FROM sessions s WHERE s.id = entries.session_id AND s.deleted = 1) \
          ORDER BY created_at DESC, id DESC LIMIT 1",
     )
     .bind(EntryKind::Intention.as_str())
