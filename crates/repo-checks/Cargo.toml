@@ -1,0 +1,15 @@
+[package]
+name = "repo-checks"
+version = "0.0.0"
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Repo policy checks run by cargo test: OKF bundle conformance and fly.toml TLS passthrough."
+
+[dependencies]
+regex = { version = "1", default-features = false, features = ["std", "unicode-perl"] }
+toml = { version = "1", default-features = false, features = ["parse", "std", "serde"] }
+yaml-rust2 = { version = "0.13", default-features = false }
+
+[dev-dependencies]
+tempfile = "3"
