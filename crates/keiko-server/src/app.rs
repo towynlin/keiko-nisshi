@@ -20,7 +20,7 @@ use jiff::tz::TimeZone;
 use keiko_core::{CheckinEvent, LastSession, Question, SessionAction, SessionType, session_action};
 
 use crate::auth::{self, LinkKey};
-use crate::store;
+use crate::{store, web};
 
 /// TLS parameters of the connection a request arrived on.
 #[derive(Clone, Debug)]
@@ -91,6 +91,13 @@ pub fn router(state: AppState) -> Router {
                 .layer(DefaultBodyLimit::max(MAX_BODY_BYTES)),
         )
         .route("/logout", post(auth::logout))
+        .route("/style.css", get(web::layout::style))
+        .route(
+            "/write/{session_id}",
+            get(web::write::write_page)
+                .post(web::write::save)
+                .layer(DefaultBodyLimit::max(web::write::MAX_BODY_BYTES)),
+        )
         .layer(middleware::from_fn_with_state(state.clone(), auth::csrf))
         .layer(middleware::from_fn(auth::security_headers))
         .with_state(state)
@@ -225,6 +232,14 @@ async fn checkin(
             json["intention"] = intention.into();
         }
         ReplyKind::Leave { question } => {
+            if let Some(sid) = &reply.session_id {
+                json["write_url"] = format!(
+                    "{}/write/{sid}?{}",
+                    state.origin,
+                    auth::link_query(&state.link_key, sid)
+                )
+                .into();
+            }
             json["prompt_key"] = question.key.into();
             json["question"] = question.text.into();
             json["message"] = question.text.into();
