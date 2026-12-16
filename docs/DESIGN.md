@@ -62,7 +62,7 @@ Prompts are type-aware. A 講習会 asks things like "What did the instructor do
 | Trigger | Mechanism | Action |
 |---|---|---|
 | Arrive | Shortcuts *Arrive* automation, run without asking | `POST /api/checkin` → notification showing last intention |
-| Leave | Shortcuts *Leave* automation | `POST /api/checkin` → notification "One question…" → opens `/write?session=…` |
+| Leave | Shortcuts *Leave* automation | `POST /api/checkin` → notification "One question…" → opens `/app/write/{session_id}` (signed link) |
 | Fallback | NFC tag (Shortcuts NFC trigger) or manual button | same as Arrive |
 | Manual | PWA "Log practice": date, type, dōjō, optional event, number of sessions | creates sessions; works offline |
 | Backfill | Manual date entry / starting offset | for days before the app existed |

@@ -9,7 +9,6 @@ use futures_util::StreamExt;
 use keiko_server::app::{AppState, RateLimiter, router};
 use keiko_server::auth::LinkKey;
 use keiko_server::tls::{AcmeChallenge, TlsConfigs};
-use keiko_server::web::home::CountConfig;
 use keiko_server::{CertSource, open_db, seed, server, store};
 use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer};
@@ -150,13 +149,6 @@ async fn run(db_path: PathBuf) {
     let home_tz = store::home_timezone(&home_tz_name)
         .unwrap_or_else(|e| panic!("HOME_DOJO_TZ {home_tz_name:?} is not an IANA timezone: {e}"));
 
-    let count = CountConfig::parse(
-        var("COUNT_SINCE").as_deref(),
-        var("COUNT_OFFSET_DAYS").as_deref(),
-        var("COUNT_TARGET_DAYS").as_deref(),
-    )
-    .unwrap_or_else(|e| panic!("{e}"));
-
     let passkey_strict = match var("PASSKEY_STRICT").as_deref() {
         None | Some("true") => true,
         Some("false") => false,
@@ -181,7 +173,6 @@ async fn run(db_path: PathBuf) {
         link_key,
         origin,
         home_tz,
-        count,
         passkey_strict,
     };
     let listener = tokio::net::TcpListener::bind(&listen).await.expect("bind");

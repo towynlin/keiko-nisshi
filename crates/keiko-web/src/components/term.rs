@@ -53,3 +53,12 @@ pub fn Reading(term: &'static keiko_core::Term) -> impl IntoView {
         .into_any()
     }
 }
+
+/// Glossary key for a training type (DESIGN §4).
+pub fn session_type_key(t: keiko_core::SessionType) -> &'static str {
+    match t {
+        keiko_core::SessionType::Class => "tsujo-geiko",
+        keiko_core::SessionType::Seminar => "koshukai",
+        keiko_core::SessionType::Visit => "degeiko",
+    }
+}

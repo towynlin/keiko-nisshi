@@ -1,6 +1,7 @@
-//! HTTP routes: `POST /api/checkin`, `GET /healthz`, the web auth routes in `auth`,
-//! the pages in `web`, the PWA and `GET /api/me` in `web_app`, the rank APIs in `ranks`,
-//! and `POST /api/sync` in `sync`.
+//! HTTP routes: `POST /api/checkin`, `GET /healthz`, `GET /` (redirects to `/app/`),
+//! the web auth routes in `auth`, the pages in `web`, the PWA and `GET /api/me` in
+//! `web_app`, the rank APIs in `ranks`, `POST /api/sync` in `sync`, and the write API
+//! in `write`.
 
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -9,7 +10,7 @@ use axum::body::Bytes;
 use axum::extract::{DefaultBodyLimit, Extension, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::middleware;
-use axum::response::{IntoResponse, Response};
+use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::Deserialize;
@@ -23,8 +24,7 @@ use keiko_core::sync::HOME_DOJO_ID;
 use keiko_core::{CheckinEvent, LastSession, Question, SessionAction, SessionType, session_action};
 
 use crate::auth::{self, LinkKey};
-use crate::web::home::CountConfig;
-use crate::{ranks, store, sync, web, web_app};
+use crate::{ranks, store, sync, web, web_app, write};
 
 /// TLS parameters of the connection a request arrived on.
 #[derive(Clone, Debug)]
@@ -52,8 +52,6 @@ pub struct AppState {
     pub origin: String,
     /// Timezone of the home dōjō (`HOME_DOJO_TZ`); sets `sessions.local_date`.
     pub home_tz: TimeZone,
-    /// Day counter settings for the home page.
-    pub count: CountConfig,
     /// `PASSKEY_STRICT`: accept only ML-DSA passkeys.
     pub passkey_strict: bool,
 }
@@ -99,10 +97,13 @@ pub fn router(state: AppState) -> Router {
             "/api/sync",
             post(sync::sync).layer(DefaultBodyLimit::max(sync::MAX_SYNC_BYTES)),
         )
-        .route("/", get(web::home::home))
+        .route("/", get(|| async { Redirect::to("/app/") }))
+        .route("/api/prompts", get(write::prompts))
         .route(
-            "/log",
-            post(web::home::log).layer(DefaultBodyLimit::max(MAX_BODY_BYTES)),
+            "/api/sessions/{session_id}/write",
+            get(write::get_write)
+                .post(write::post_write)
+                .layer(DefaultBodyLimit::max(write::MAX_BODY_BYTES)),
         )
         .route(
             "/login",
@@ -112,12 +113,6 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/logout", post(auth::logout))
         .route("/style.css", get(web::layout::style))
-        .route(
-            "/write/{session_id}",
-            get(web::write::write_page)
-                .post(web::write::save)
-                .layer(DefaultBodyLimit::max(web::write::MAX_BODY_BYTES)),
-        )
         // Passkeys: /passkeys, /passkeys.js, /passkeys/{id}/delete, /api/passkeys/*.
         .merge(web::passkeys::routes())
         .layer(middleware::from_fn_with_state(state.clone(), auth::csrf))
@@ -256,7 +251,7 @@ async fn checkin(
         ReplyKind::Leave { question } => {
             if let Some(sid) = &reply.session_id {
                 json["write_url"] = format!(
-                    "{}/write/{sid}?{}",
+                    "{}/app/write/{sid}?{}",
                     state.origin,
                     auth::link_query(&state.link_key, sid)
                 )

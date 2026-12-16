@@ -7,7 +7,8 @@ rt{font-size:.6em}
 .glossary dt{font-weight:600;margin-top:.75rem}
 .glossary dd{margin:0}
 .top{display:flex;flex-wrap:wrap;gap:.25rem 1rem;align-items:baseline;justify-content:space-between;border-bottom:1px solid #ddd;padding-bottom:.5rem}
-.top>a{font-weight:600;text-decoration:none;color:inherit}
+.nav{display:flex;flex-wrap:wrap;gap:.25rem .75rem}
+.nav a{color:inherit}
 .sync{color:#555;font-size:.9rem;text-align:right}
 .warn{color:#8a3b00}
 .sync p,.sync details{margin:.25rem 0;text-align:left}
@@ -21,3 +22,10 @@ rt{font-size:.6em}
 .form input,.form select,.form button{font:inherit}
 .form input[type=text]{width:100%;box-sizing:border-box}
 .chips{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:.25rem .75rem}
+.form fieldset{border:1px solid #ddd;border-radius:.5rem;margin:.5rem 0}
+.form label.inline{display:inline-block;margin:.25rem 1rem .25rem 0}
+.write textarea,.write button{font:inherit;box-sizing:border-box;width:100%}
+.write textarea{display:block;margin:.25rem 0 1rem}
+.write textarea.small{min-height:3.5rem}
+.write button{padding:.6rem}
+.button{display:inline-block;padding:.5rem 1rem;border:1px solid currentColor;border-radius:.5rem;text-decoration:none;color:inherit}

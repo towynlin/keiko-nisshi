@@ -172,13 +172,13 @@ async fn incremental_cursor_and_server_writes() {
     assert_eq!(ids(&next), [("sessions".into(), sid.clone())]);
     assert!(next["changes"][0]["row"]["ended_at"].is_string());
 
-    // Writing the reflection page creates entries.
-    let path = format!("/write/{sid}");
+    // Saving through the write API creates entries.
     let head = format!(
-        "POST {path} HTTP/1.1\r\nCookie: {c}\r\nOrigin: {ORIGIN}\r\n\
-         Content-Type: application/x-www-form-urlencoded"
+        "POST /api/sessions/{sid}/write HTTP/1.1\r\nCookie: {c}\r\nOrigin: {ORIGIN}\r\n\
+         Content-Type: application/json"
     );
-    let (status, _, _) = request(&s, &head, "reflection=Breathe&intention=Relax").await;
+    let body = r#"{"reflection":"Breathe","intention":"Relax"}"#;
+    let (status, _, _) = request(&s, &head, body).await;
     assert_eq!(status, 200);
     let written = sync(&s, &c, &next["cursor"], json!([])).await;
     let kinds: Vec<&str> = written["changes"]
@@ -188,16 +188,6 @@ async fn incremental_cursor_and_server_writes() {
         .map(|c| c["row"]["kind"].as_str().unwrap())
         .collect();
     assert_eq!(kinds, ["reflection", "intention"]);
-
-    // Manual log too.
-    let head = format!(
-        "POST /log HTTP/1.1\r\nCookie: {c}\r\nOrigin: {ORIGIN}\r\n\
-         Content-Type: application/x-www-form-urlencoded"
-    );
-    let (status, _, _) = request(&s, &head, "date=2026-12-01&count=2").await;
-    assert_eq!(status, 303);
-    let logged = sync(&s, &c, &written["cursor"], json!([])).await;
-    assert_eq!(ids(&logged).len(), 2);
 }
 
 #[tokio::test]
@@ -235,16 +225,12 @@ async fn tombstone_hides_session() {
     let sid = id();
     sync(&s, &c, &Value::Null, json!([session(&sid, &now(), false)])).await;
     assert_eq!(store::session_days(&s.db).await.unwrap().len(), 1);
-    assert_eq!(store::recent_sessions(&s.db, 14).await.unwrap().len(), 1);
+    assert!(store::session(&s.db, &sid).await.unwrap().is_some());
 
     let r = sync(&s, &c, &Value::Null, json!([session(&sid, &now(), true)])).await;
     assert!(!has(&r, "sessions", &sid));
     assert!(store::session_days(&s.db).await.unwrap().is_empty());
-    assert!(store::recent_sessions(&s.db, 14).await.unwrap().is_empty());
     assert!(store::session(&s.db, &sid).await.unwrap().is_none());
-    let (status, _, body) = request(&s, &format!("GET / HTTP/1.1\r\nCookie: {c}"), "").await;
-    assert_eq!(status, 200);
-    assert!(!body.contains("2026-12-01"), "{body}");
 
     // The tombstone still syncs to other clients.
     let all = sync(&s, &c, &Value::Null, json!([])).await;

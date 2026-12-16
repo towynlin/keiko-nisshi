@@ -3,20 +3,7 @@
 use gloo_net::http::Request;
 use keiko_core::Catalog;
 use keiko_core::sync::{SyncRequest, SyncResponse, Table};
-use serde::Deserialize;
-
-/// `GET /api/me`: `Ok(true)` if signed in, `Ok(false)` on `401`.
-pub async fn signed_in() -> Result<bool, String> {
-    let resp = Request::get("/api/me")
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
-    match resp.status() {
-        200 => Ok(true),
-        401 => Ok(false),
-        s => Err(format!("HTTP {s}")),
-    }
-}
+use serde::{Deserialize, Serialize};
 
 /// `GET /api/requirements`.
 pub async fn requirements() -> Result<Catalog, String> {
@@ -109,5 +96,118 @@ impl std::fmt::Display for SyncError {
             SyncError::Invalid { table, id, reason } => write!(f, "{table} {id}: {reason}"),
             SyncError::Http(e) => f.write_str(e),
         }
+    }
+}
+
+/// One `GET /api/prompts` item: the question asked for a session.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Prompt {
+    pub session_id: String,
+    pub prompt_key: String,
+}
+
+#[derive(Deserialize)]
+struct PromptsBody {
+    prompts: Vec<Prompt>,
+}
+
+/// `GET /api/prompts`: newest first.
+pub async fn prompts() -> Result<Vec<Prompt>, String> {
+    let resp = Request::get("/api/prompts")
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    match resp.status() {
+        200 => resp
+            .json::<PromptsBody>()
+            .await
+            .map(|b| b.prompts)
+            .map_err(|e| e.to_string()),
+        s => Err(format!("HTTP {s}")),
+    }
+}
+
+/// `GET /api/sessions/{id}/write`.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct WritePage {
+    pub local_date: String,
+    pub dojo: String,
+    pub prompt_key: String,
+    pub question: String,
+    pub reflection: String,
+    pub intention: String,
+}
+
+/// Why a write API call failed.
+#[derive(Debug, Clone, PartialEq)]
+pub enum WriteError {
+    /// No response: offline or unreachable.
+    Network(String),
+    /// `401`/`403`: no cookie, or the link is bad or expired.
+    Denied,
+    NotFound,
+    Http(String),
+}
+
+impl std::fmt::Display for WriteError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            WriteError::Network(_) => f.write_str("offline"),
+            WriteError::Denied => f.write_str("this link has expired; sign in to write"),
+            WriteError::NotFound => f.write_str("session not found"),
+            WriteError::Http(e) => f.write_str(e),
+        }
+    }
+}
+
+fn write_url(session_id: &str, link: &str) -> String {
+    let id = js_sys::encode_uri_component(session_id);
+    if link.is_empty() {
+        format!("/api/sessions/{id}/write")
+    } else {
+        format!("/api/sessions/{id}/write?{link}")
+    }
+}
+
+fn write_status(status: u16) -> WriteError {
+    match status {
+        401 | 403 => WriteError::Denied,
+        404 => WriteError::NotFound,
+        s => WriteError::Http(format!("HTTP {s}")),
+    }
+}
+
+/// `GET /api/sessions/{id}/write`, with the cookie or `link` (`exp=…&sig=…`, or empty).
+pub async fn write_page(session_id: &str, link: &str) -> Result<WritePage, WriteError> {
+    let resp = Request::get(&write_url(session_id, link))
+        .send()
+        .await
+        .map_err(|e| WriteError::Network(e.to_string()))?;
+    match resp.status() {
+        200 => resp
+            .json()
+            .await
+            .map_err(|e| WriteError::Http(e.to_string())),
+        s => Err(write_status(s)),
+    }
+}
+
+/// `POST /api/sessions/{id}/write`.
+pub async fn save_write(
+    session_id: &str,
+    link: &str,
+    reflection: &str,
+    intention: &str,
+) -> Result<(), WriteError> {
+    let body = serde_json::json!({ "reflection": reflection, "intention": intention });
+    let resp = Request::post(&write_url(session_id, link))
+        .json(&body)
+        .map_err(|e| WriteError::Http(e.to_string()))?
+        .send()
+        .await
+        .map_err(|e| WriteError::Network(e.to_string()))?;
+    match resp.status() {
+        200 => Ok(()),
+        s => Err(write_status(s)),
     }
 }

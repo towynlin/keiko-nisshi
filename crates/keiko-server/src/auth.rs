@@ -248,7 +248,7 @@ pub async fn login(State(state): State<AppState>, Form(form): Form<LoginForm>) -
     match new_session(&state).await {
         Ok(cookie) => {
             tracing::info!(method = "token", "web login");
-            ([(header::SET_COOKIE, cookie)], Redirect::to("/")).into_response()
+            ([(header::SET_COOKIE, cookie)], Redirect::to("/app/")).into_response()
         }
         Err(resp) => resp,
     }

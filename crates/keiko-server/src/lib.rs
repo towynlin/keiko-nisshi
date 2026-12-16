@@ -1,6 +1,6 @@
 //! keiko-nisshi server: PQ-only TLS (`X25519MLKEM768`), check-ins from iOS
-//! Shortcuts that become training sessions, and server-rendered web pages
-//! (login, home, write) over SQLite.
+//! Shortcuts that become training sessions, login and passkey pages, the APIs
+//! behind the keiko-web PWA, over SQLite.
 
 pub mod app;
 pub mod auth;
@@ -13,6 +13,7 @@ pub mod tls;
 pub mod web;
 pub mod web_app;
 pub mod webauthn;
+pub mod write;
 
 use std::path::Path;
 use std::sync::Arc;

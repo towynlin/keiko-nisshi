@@ -364,7 +364,7 @@ async fn passkeys_page(_: User, State(state): State<AppState>) -> Response {
         label { "Name " input #passkey-name type="text" maxlength=(MAX_NAME_CHARS) placeholder="Passkey"; }
         button #passkey-register type="button" { "Register a passkey" }
         p #passkey-status .meta {}
-        p { a href="/" { "Home" } }
+        p { a href="/app/" { "Home" } }
         script src="/passkeys.js" defer {}
     };
     Html(page("Passkeys", body).into_string()).into_response()

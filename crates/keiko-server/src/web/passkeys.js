@@ -48,7 +48,7 @@ async function login() {
     authenticatorData: b64(cred.response.authenticatorData),
     signature: b64(cred.response.signature),
   });
-  location.href = "/";
+  location.href = "/app/";
 }
 
 function bind(id, fn) {
