@@ -108,9 +108,15 @@ After staging issuance works, set `ACME_PROD = "true"` in `fly.toml` and run `fl
 
 ## Container image
 
-- **Build stage:** `rust:1-trixie`. **Runtime:** `gcr.io/distroless/cc-debian13`, which is glibc and libgcc only, with no shell or package manager. Both are pinned by digest. About 61 MB.
-- **Privileges:** the image starts as root only because Fly mounts volumes root-owned. Before the async runtime starts, `keiko-server` chowns the database and ACME cache directories (and their direct entries) to uid/gid 65532 (distroless `nonroot`), clears supplementary groups, drops to 65532, and asserts root can't be regained. When it isn't started as root, this step does nothing.
-- **Updating:** distroless images are rebuilt for security fixes, but a digest pin doesn't move. Bump both digests deliberately (`docker buildx imagetools inspect <image>:<tag>`).
+- **Build stage:** `cgr.dev/chainguard/rust`. **Runtime:** `cgr.dev/chainguard/glibc-dynamic`, which is Wolfi glibc and libgcc only, with no shell or package manager. Both are public Chainguard images (no auth), signed, with SBOMs, and pinned by digest. About 26 MB (distroless was 42 MB); grype found 0 CVEs (distroless: 41 matches) on 2026-12-16.
+- **Privileges:** Chainguard images default to uid 65532, so the runtime stage sets `USER root`: Fly mounts volumes root-owned. Before the async runtime starts, `keiko-server` chowns the database and ACME cache directories (and their direct entries) to uid/gid 65532 (`nonroot`), clears supplementary groups, drops to 65532, and asserts root can't be regained. When it isn't started as root, this step does nothing.
+- **Updating:** the public tier has only the `latest` tag, rebuilt for security fixes, but a digest pin doesn't move. Bump both digests deliberately (`docker buildx imagetools inspect cgr.dev/chainguard/<image>:latest`) and verify each signature before pinning:
+
+  ```sh
+  cosign verify cgr.dev/chainguard/<image>@<digest> \
+    --certificate-oidc-issuer=https://token.actions.githubusercontent.com \
+    --certificate-identity=https://github.com/chainguard-images/images/.github/workflows/release.yaml@refs/heads/main
+  ```
 
 ## Verify the TLS policy
 
@@ -122,7 +128,7 @@ It passes only if an `X25519MLKEM768`-only handshake succeeds and negotiates tha
 
 ## Query results
 
-The runtime image is distroless: no shell and no `sqlite3`, so `fly ssh console` has nothing to run. Copy the database off the volume and query it locally. sqlx leaves SQLite's default rollback journal in place (no WAL), so `keiko.db` alone holds every committed row.
+The runtime image has no shell and no `sqlite3`, so `fly ssh console` has nothing to run. Copy the database off the volume and query it locally. sqlx leaves SQLite's default rollback journal in place (no WAL), so `keiko.db` alone holds every committed row.
 
 ```sh
 fly ssh sftp get /data/keiko.db keiko.db
