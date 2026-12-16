@@ -13,6 +13,10 @@ license: Apache-2.0
 
 * [Architecture decision records](adr/) - One file per decision, numbered.
 
+# Plans
+
+* [Plans](plans/) - Milestone plans and their task breakdowns.
+
 # Playbooks
 
 * [Playbooks](playbooks/) - Deploying to Fly and working in cloud agent sessions.
