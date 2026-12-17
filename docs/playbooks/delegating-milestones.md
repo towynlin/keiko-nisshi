@@ -1,7 +1,7 @@
 ---
 type: Playbook
 title: Delegating a milestone to subagents
-description: How M1 was planned, split into issues, and implemented by parallel subagents, and what to do differently.
+description: How M1 and M2 were planned, split into issues, and implemented by parallel subagents, and what to do differently.
 tags: [agents, planning, github]
 generated: { by: "agent:claude-code", at: "2026-12-16T08:16:00Z" }
 ---
@@ -25,7 +25,15 @@ generated: { by: "agent:claude-code", at: "2026-12-16T08:16:00Z" }
 
 - When two PRs will touch the same new module, name its file and signatures in both prompts (M1: `src/web/layout.rs`).
 - Check that dependency versions agree across open PRs. M1 briefly had jiff 0.2 and 1.1.
+- Pin shared names in the plan up front: migration numbers per issue, crate dependency specs (M2: `serde` in `keiko-core`), module files. sqlx applies migrations with gaps in version order.
+- To pre-resolve conflicts between open PRs, merge the earlier PR's branch into the later one and give the user a merge order. That only works with merge commits; squash merges conflict again.
+- Start an issue as soon as its dependencies merge, even if its wave hasn't (M2: #35 ran alongside #33).
 - The PR merged second reconciles: merge `origin/main` (no rebase, no force-push) and regenerate `Cargo.lock` with `cargo update -w`; don't hand-merge it.
+
+## Browser checks
+
+- Agents can verify a PWA in headless Chrome against a local server with a static cert. Service workers won't register on a self-signed cert without `--ignore-certificate-errors`, so offline reloads need a phone check.
+- Keep browser profiles and test scripts in the scratchpad and check `git status` before each commit. In M2 one push included a Chrome profile and had to be amended.
 
 ## Deploy-affecting changes
 
@@ -39,4 +47,5 @@ generated: { by: "agent:claude-code", at: "2026-12-16T08:16:00Z" }
 
 ## Afterwards
 
+- Bump `[workspace.package] version` in a PR before the user tags the release.
 - Remove merged worktrees and their local branches once each branch is pushed and its PR merged.
