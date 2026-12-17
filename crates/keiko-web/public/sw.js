@@ -1,4 +1,6 @@
 // App-shell cache: cache-first for hashed assets, network-first for everything else under /app/.
+// While offline, everything is cache-first: in airplane mode, a request from an iOS home-screen
+// app pops up a system alert.
 const CACHE = "keiko-app-v1";
 const SHELL = "/app/";
 // trunk filehash: name-<hex>.ext and name-<hex>_bg.wasm (the hex isn't zero-padded).
@@ -37,6 +39,10 @@ async function networkFirst(req) {
   const cache = await caches.open(CACHE);
   // Every navigation gets the same shell, so cache it under one key.
   const key = req.mode === "navigate" ? SHELL : req;
+  if (!self.navigator.onLine) {
+    const hit = await cache.match(key);
+    if (hit) return hit;
+  }
   try {
     const resp = await fetch(req);
     if (resp.ok) cache.put(key, resp.clone());

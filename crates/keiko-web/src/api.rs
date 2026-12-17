@@ -5,8 +5,19 @@ use keiko_core::Catalog;
 use keiko_core::sync::{SyncRequest, SyncResponse, Table};
 use serde::{Deserialize, Serialize};
 
+/// Requests are skipped while the browser reports offline: in airplane mode,
+/// a request from an iOS home-screen app pops up a system alert.
+fn online() -> bool {
+    web_sys::window().is_none_or(|w| w.navigator().on_line())
+}
+
+const OFFLINE: &str = "offline";
+
 /// `GET /api/requirements`.
 pub async fn requirements() -> Result<Catalog, String> {
+    if !online() {
+        return Err(OFFLINE.into());
+    }
     let resp = Request::get("/api/requirements")
         .send()
         .await
@@ -48,6 +59,9 @@ struct ErrorBody {
 
 /// `POST /api/sync`.
 pub async fn sync(req: &SyncRequest) -> Result<SyncResponse, SyncError> {
+    if !online() {
+        return Err(SyncError::Network(OFFLINE.into()));
+    }
     let resp = Request::post("/api/sync")
         .json(req)
         .map_err(|e| SyncError::Http(e.to_string()))?
@@ -113,6 +127,9 @@ struct PromptsBody {
 
 /// `GET /api/prompts`: newest first.
 pub async fn prompts() -> Result<Vec<Prompt>, String> {
+    if !online() {
+        return Err(OFFLINE.into());
+    }
     let resp = Request::get("/api/prompts")
         .send()
         .await
@@ -179,6 +196,9 @@ fn write_status(status: u16) -> WriteError {
 
 /// `GET /api/sessions/{id}/write`, with the cookie or `link` (`exp=…&sig=…`, or empty).
 pub async fn write_page(session_id: &str, link: &str) -> Result<WritePage, WriteError> {
+    if !online() {
+        return Err(WriteError::Network(OFFLINE.into()));
+    }
     let resp = Request::get(&write_url(session_id, link))
         .send()
         .await
@@ -199,6 +219,9 @@ pub async fn save_write(
     reflection: &str,
     intention: &str,
 ) -> Result<(), WriteError> {
+    if !online() {
+        return Err(WriteError::Network(OFFLINE.into()));
+    }
     let body = serde_json::json!({ "reflection": reflection, "intention": intention });
     let resp = Request::post(&write_url(session_id, link))
         .json(&body)

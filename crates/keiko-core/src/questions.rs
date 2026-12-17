@@ -10,6 +10,8 @@ pub struct Question {
     pub key: &'static str,
     pub session_type: SessionType,
     pub text: &'static str,
+    /// Kept so old entries still show their question; never picked.
+    pub retired: bool,
 }
 
 const fn q(key: &'static str, session_type: SessionType, text: &'static str) -> Question {
@@ -17,12 +19,27 @@ const fn q(key: &'static str, session_type: SessionType, text: &'static str) -> 
         key,
         session_type,
         text,
+        retired: false,
     }
 }
 
-/// The static pool. Keys are ASCII and stable; append, don't rename.
+const fn retired(key: &'static str, session_type: SessionType, text: &'static str) -> Question {
+    Question {
+        retired: true,
+        ..q(key, session_type, text)
+    }
+}
+
+/// The static pool, in pick order. Keys are ASCII and stable: never rename or
+/// remove one; retire it instead.
 pub const QUESTIONS: &[Question] = &[
     q(
+        "class-how-did-it-go",
+        SessionType::Class,
+        "How did class go?",
+    ),
+    // Duplicated the write page's fixed intention field.
+    retired(
         "class-one-thing",
         SessionType::Class,
         "What's one thing to work on next time?",
@@ -82,7 +99,7 @@ pub fn pick_question(session_type: SessionType, recent_keys: &[&str]) -> &'stati
     let last_use = |key: &str| recent_keys.iter().position(|k| *k == key);
     QUESTIONS
         .iter()
-        .filter(|q| q.session_type == session_type)
+        .filter(|q| q.session_type == session_type && !q.retired)
         // Never used first (pool order), then larger index = older use.
         .min_by_key(|q| match last_use(q.key) {
             None => (false, Reverse(0)),
@@ -100,7 +117,7 @@ mod tests {
     fn keys(t: SessionType) -> Vec<&'static str> {
         QUESTIONS
             .iter()
-            .filter(|q| q.session_type == t)
+            .filter(|q| q.session_type == t && !q.retired)
             .map(|q| q.key)
             .collect()
     }
@@ -118,6 +135,16 @@ mod tests {
                 "{}",
                 q.key
             );
+        }
+    }
+
+    #[test]
+    fn never_picks_retired() {
+        let mut recent: Vec<&str> = Vec::new();
+        for _ in 0..2 * QUESTIONS.len() {
+            let q = pick_question(Class, &recent);
+            assert!(!q.retired, "{}", q.key);
+            recent.insert(0, q.key);
         }
     }
 

@@ -1,6 +1,7 @@
 # Directory Update Log
 
 ## 2026-12-16
+* **Update**: Retired the class question "What's one thing to work on next time?" (it repeated the write page's intention field); "How did class go?" is asked first. The PWA skips requests while offline, which avoids an iOS airplane-mode alert.
 * **Update**: [DESIGN §8, §12](DESIGN.md#12-open-questions): iCloud Keychain on iOS 27.2.1 does not create ML-DSA passkeys. Rejected passkey registrations log the COSE algorithm.
 * **Update**: Version `0.2.0` (M2). README status, setup and diagram refreshed; [delegating milestones](playbooks/delegating-milestones.md) playbook gains M2 learnings.
 * **Update**: [DESIGN §5](DESIGN.md#5-triggers): the Leave link opens the PWA at `/app/write/{session_id}`. Home, write and manual log moved to the PWA; `/` redirects to `/app/`; `COUNT_*` env vars removed. [M2 plan](plans/m2.md) status updated (issue #38).
