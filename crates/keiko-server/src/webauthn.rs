@@ -129,8 +129,8 @@ pub enum Error {
     Flags,
     Attestation,
     Key,
-    /// Classical algorithm in strict mode, or unknown algorithm.
-    Alg,
+    /// Classical algorithm in strict mode, or unknown algorithm. Carries the COSE id, if any.
+    Alg(Option<i64>),
     Signature,
     Counter,
 }
@@ -243,11 +243,10 @@ fn get(map: &[(Value, Value)], key: i128) -> Option<&Value> {
 /// Parse a COSE_Key into its algorithm and stored public key bytes.
 fn parse_cose_key(key: &Value) -> Result<(Alg, Vec<u8>), Error> {
     let map = key.as_map().ok_or(Error::Key)?;
-    let alg = get(map, 3)
+    let cose = get(map, 3)
         .and_then(int)
-        .and_then(|a| i64::try_from(a).ok())
-        .and_then(Alg::from_cose)
-        .ok_or(Error::Alg)?;
+        .and_then(|a| i64::try_from(a).ok());
+    let alg = cose.and_then(Alg::from_cose).ok_or(Error::Alg(cose))?;
     let kty = get(map, 1).and_then(int).ok_or(Error::Key)?;
     let bytes = |label| get(map, label).and_then(Value::as_bytes).ok_or(Error::Key);
     let public_key = if alg.is_pq() {
@@ -313,7 +312,7 @@ pub fn verify_registration(
     let key: Value = ciborium::from_reader(&mut key_bytes).map_err(|_| Error::Key)?;
     let (alg, public_key) = parse_cose_key(&key)?;
     if !rp.allows(alg) {
-        return Err(Error::Alg);
+        return Err(Error::Alg(Some(alg.cose())));
     }
     Ok(NewCredential {
         id: id.to_vec(),
@@ -331,7 +330,7 @@ pub fn verify_assertion(
     a: &Assertion<'_>,
 ) -> Result<u32, Error> {
     if !rp.allows(stored.alg) {
-        return Err(Error::Alg);
+        return Err(Error::Alg(Some(stored.alg.cose())));
     }
     check_client_data(rp, a.client_data_json, "webauthn.get", challenge)?;
     let ad = parse_auth_data(rp, a.authenticator_data)?;
@@ -421,12 +420,15 @@ mod tests {
     #[test]
     fn es256_only_outside_strict_mode() {
         let mut a = Authenticator::new(ES256, "keiko.example");
-        assert_eq!(register(&rp(true), &a).unwrap_err(), Error::Alg);
+        assert_eq!(register(&rp(true), &a).unwrap_err(), Error::Alg(Some(-7)));
         let cred = register(&rp(false), &a).unwrap();
         assert_eq!(cred.alg, Alg::Es256);
         assert_eq!(login(&rp(false), &mut a, &cred, 0), Ok(1));
         // A classical credential registered earlier stops working when strict is back on.
-        assert_eq!(login(&rp(true), &mut a, &cred, 1), Err(Error::Alg));
+        assert_eq!(
+            login(&rp(true), &mut a, &cred, 1),
+            Err(Error::Alg(Some(-7)))
+        );
         assert!(!rp(true).algs().contains(&Alg::Es256));
         assert!(rp(false).algs().contains(&Alg::Es256));
     }
