@@ -179,7 +179,7 @@ async fn register_finish(
         Ok(c) => c,
         Err(e) => {
             tracing::warn!(error = %e, "passkey registration rejected");
-            let msg = if e == webauthn::Error::Alg {
+            let msg = if matches!(e, webauthn::Error::Alg(_)) {
                 "only ML-DSA passkeys are accepted"
             } else {
                 "verification failed"
