@@ -9,6 +9,8 @@ use std::time::Duration;
 use axum::Router;
 use keiko_server::app::{AppState, RateLimiter, router};
 use keiko_server::auth::LinkKey;
+use keiko_server::idle::Activity;
+use keiko_server::push::{self, Pusher};
 use keiko_server::tls::{AcmeChallenge, TlsConfigs};
 use keiko_server::{CertSource, migrate, server, store};
 use rustls::crypto::{CryptoProvider, SupportedKxGroup, aws_lc_rs};
@@ -37,6 +39,7 @@ pub struct Server {
     pub addr: std::net::SocketAddr,
     pub cert: CertificateDer<'static>,
     pub db: SqlitePool,
+    pub pusher: Arc<Pusher>,
 }
 
 pub async fn start(acme: AcmeChallenge) -> Server {
@@ -74,6 +77,14 @@ pub async fn start_with(acme: AcmeChallenge, extra: Router<AppState>) -> Server 
     let seed = keiko_server::seed::embedded().unwrap();
     keiko_server::seed::load(&db, &seed).await.unwrap();
 
+    // Trusts this server's own certificate, so tests can play the push service on it.
+    let mut roots = rustls::RootCertStore::empty();
+    roots.add(cert.clone()).unwrap();
+    let pusher = Pusher::load(&db, ORIGIN, push::client_config(roots))
+        .await
+        .unwrap();
+    let pusher = Arc::new(pusher);
+
     let state = AppState {
         db: db.clone(),
         ingest_token_sha256: Sha256::digest(TOKEN).into(),
@@ -84,12 +95,24 @@ pub async fn start_with(acme: AcmeChallenge, extra: Router<AppState>) -> Server 
         origin: ORIGIN.into(),
         home_tz,
         passkey_strict: true,
+        pusher: pusher.clone(),
     };
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let app = router(state.clone()).merge(extra.with_state(state));
-    tokio::spawn(server::serve(listener, tls, app, db.clone()));
-    Server { addr, cert, db }
+    tokio::spawn(server::serve(
+        listener,
+        tls,
+        app,
+        db.clone(),
+        Arc::new(Activity::default()),
+    ));
+    Server {
+        addr,
+        cert,
+        db,
+        pusher,
+    }
 }
 
 pub async fn connect(

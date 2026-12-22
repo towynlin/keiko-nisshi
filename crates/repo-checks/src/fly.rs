@@ -1,4 +1,5 @@
 //! ADR 0001: Fly must pass TCP through on 443; TLS terminates in the app.
+//! ADR 0005: Fly must not auto-stop the machine; the server exits when idle.
 
 use toml::{Table, Value};
 
@@ -21,6 +22,9 @@ pub fn check(text: &str) -> Vec<String> {
     for s in &services {
         if s.get("protocol").and_then(Value::as_str) != Some("tcp") {
             errors.push("every [[services]] must use protocol \"tcp\"".into());
+        }
+        if s.get("auto_stop_machines").and_then(Value::as_str) != Some("off") {
+            errors.push("auto_stop_machines must be \"off\": it would drop pending pushes".into());
         }
         for p in s
             .get("ports")
@@ -48,8 +52,7 @@ pub fn check(text: &str) -> Vec<String> {
 mod tests {
     use super::check;
 
-    const OK: &str =
-        "[[services]]\nprotocol = \"tcp\"\ninternal_port = 8443\n[[services.ports]]\nport = 443\n";
+    const OK: &str = "[[services]]\nprotocol = \"tcp\"\ninternal_port = 8443\nauto_stop_machines = \"off\"\n[[services.ports]]\nport = 443\n";
 
     #[test]
     fn passthrough_passes() {
@@ -66,5 +69,10 @@ mod tests {
         assert!(!check("[http_service]\ninternal_port = 8443\n").is_empty());
         assert!(!check(&OK.replace("\"tcp\"", "\"udp\"")).is_empty());
         assert!(!check(&OK.replace("443", "8443")).is_empty());
+    }
+
+    #[test]
+    fn auto_stop_fails() {
+        assert_eq!(check(&OK.replace("\"off\"", "\"stop\"")).len(), 1);
     }
 }

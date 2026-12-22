@@ -8,6 +8,8 @@ use std::time::Duration;
 use futures_util::StreamExt;
 use keiko_server::app::{AppState, RateLimiter, router};
 use keiko_server::auth::LinkKey;
+use keiko_server::idle::{Activity, IDLE_AFTER};
+use keiko_server::push::{self, Pusher};
 use keiko_server::tls::{AcmeChallenge, TlsConfigs};
 use keiko_server::{CertSource, open_db, seed, server, store};
 use rustls::pki_types::pem::PemObject;
@@ -164,6 +166,11 @@ async fn run(db_path: PathBuf) {
         .expect("upsert home dōjō");
     let seed = seed::embedded().unwrap_or_else(|e| panic!("bad seed: {e}"));
     seed::load(&db, &seed).await.expect("load seed");
+    let roots = rustls::RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+    let pusher = Pusher::load(&db, &origin, push::client_config(roots))
+        .await
+        .expect("load push key");
+    let pusher = Arc::new(pusher);
     let state = AppState {
         db: db.clone(),
         ingest_token_sha256,
@@ -174,8 +181,38 @@ async fn run(db_path: PathBuf) {
         origin,
         home_tz,
         passkey_strict,
+        pusher: pusher.clone(),
     };
     let listener = tokio::net::TcpListener::bind(&listen).await.expect("bind");
     tracing::info!(listen, "listening");
-    server::serve(listener, tls, router(state), db).await;
+    let activity = Arc::new(Activity::default());
+    tokio::select! {
+        () = server::serve(listener, tls, router(state), db.clone(), activity.clone()) => {}
+        () = housekeeping(db, pusher, activity, flag("IDLE_EXIT")) => {}
+    }
+}
+
+/// Sends due pushes. With `idle_exit`, returns once the server is idle and none is pending.
+async fn housekeeping(
+    db: sqlx::SqlitePool,
+    pusher: Arc<Pusher>,
+    activity: Arc<Activity>,
+    idle_exit: bool,
+) {
+    let mut every = tokio::time::interval(Duration::from_secs(30));
+    every.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    loop {
+        every.tick().await;
+        if let Err(e) = push::send_due(&db, &pusher, jiff::Timestamp::now()).await {
+            tracing::error!(error = %e, "send due pushes failed");
+        }
+        // On a storage error, stay up rather than lose a push.
+        if idle_exit
+            && activity.idle_for(IDLE_AFTER)
+            && matches!(push::pending(&db).await, Ok(false))
+        {
+            tracing::info!("idle, exiting");
+            return;
+        }
+    }
 }

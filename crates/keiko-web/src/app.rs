@@ -36,6 +36,7 @@ pub fn App() -> impl IntoView {
                     <Route path=path!("/ranks") view=pages::ranks::Ranks/>
                     <Route path=path!("/backfill") view=pages::backfill::Backfill/>
                     <Route path=path!("/settings/organization") view=pages::organization::Organization/>
+                    <Route path=path!("/settings/notifications") view=pages::notifications::Notifications/>
                 </Routes>
             </main>
         </Router>

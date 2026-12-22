@@ -22,10 +22,14 @@ Set each automation to **Run Immediately**. Don't create a location automation w
 
 1. **Automation** → **+** → **Leave** → same dōjō and radius.
 2. **Get Contents of URL** with `event` = `leave`.
-3. **Get Dictionary Value** `message` → **Show Notification** with it. This is the day's question.
-4. **Get Dictionary Value** `write_url` from **Contents of URL** → **Open URLs**. The link opens the app's write page (`/app/write/…`) for that session, for 7 days. Signed in, the answer is saved on the phone first and syncs; without a cookie the link alone can save it (online only).
 
-iOS may open the URL only once the phone is unlocked. If that's unreliable, an alternative to try later (not built): **Ask for Input** with `question` and answer in the Shortcut itself. That needs an API to save the answer, which doesn't exist yet.
+That's all: 30 minutes later the server pushes the day's question to your phone, and tapping it opens the write page. Turn that on once, below. Don't open the response's `write_url` from the Shortcut: you leave with the phone locked, and iOS won't open an app then.
+
+## Notifications
+
+1. Open the app from the Home Screen. In Safari: Share → **Add to Home Screen**. iOS allows web notifications only there.
+2. Sign in (below), then Home → **Notifications** → **Turn on**, and allow them.
+3. **Send a test**, then lock the phone. The notification should arrive within seconds.
 
 ## NFC fallback
 
@@ -41,7 +45,7 @@ The app (`/app/`; `/` redirects there) needs a login cookie. Once per phone:
 1. Open `https://checkin.example.com/login` in Safari.
 2. Paste the login token (the one whose SHA-256 is `LOGIN_TOKEN_SHA256`; not the ingest token) and submit.
 
-The cookie lasts 30 days; sign in again when it expires. Write links from Leave work without it. A Home Screen copy of the app keeps its own sign-in and offline data, separate from Safari's; the Leave link opens in Safari.
+The cookie lasts 30 days; sign in again when it expires. Signed out, notifications still arrive but without the question. A Home Screen copy of the app keeps its own sign-in and offline data, separate from Safari's, so sign in there too.
 
 ## Check it works
 

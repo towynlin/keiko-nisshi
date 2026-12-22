@@ -53,3 +53,39 @@ async function networkFirst(req) {
     throw err;
   }
 }
+
+// A push is empty (ADR 0005): ask our own server what it's about. iOS revokes the
+// subscription if a push shows nothing, so always show something.
+self.addEventListener("push", (e) => {
+  e.waitUntil(notify());
+});
+
+async function notify() {
+  let body = "How did class go?";
+  let url = SHELL;
+  try {
+    const resp = await fetch("/api/push/notice", { signal: AbortSignal.timeout(10000) });
+    if (resp.ok) {
+      const { notice } = await resp.json();
+      if (notice) {
+        body = notice.question ?? body;
+        url = `/app/write/${encodeURIComponent(notice.session_id)}`;
+      } else {
+        body = "Notifications work.";
+      }
+    }
+  } catch {
+    // Offline or slow: the generic question, opening Home.
+  }
+  await self.registration.showNotification("稽古日誌", {
+    body,
+    icon: "/app/icons/icon-192.png",
+    tag: "session",
+    data: { url },
+  });
+}
+
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  e.waitUntil(self.clients.openWindow(e.notification.data?.url ?? SHELL));
+});

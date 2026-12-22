@@ -1,7 +1,7 @@
 //! HTTP routes: `POST /api/checkin`, `GET /healthz`, `GET /` (redirects to `/app/`),
 //! the web auth routes in `auth`, the pages in `web`, the PWA and `GET /api/me` in
-//! `web_app`, the rank APIs in `ranks`, `POST /api/sync` in `sync`, and the write API
-//! in `write`.
+//! `web_app`, the rank APIs in `ranks`, `POST /api/sync` in `sync`, the write API
+//! in `write`, and web push in `push`.
 
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -24,6 +24,7 @@ use keiko_core::sync::HOME_DOJO_ID;
 use keiko_core::{CheckinEvent, LastSession, Question, SessionAction, SessionType, session_action};
 
 use crate::auth::{self, LinkKey};
+use crate::push::{self, Pusher};
 use crate::{ranks, store, sync, web, web_app, write};
 
 /// TLS parameters of the connection a request arrived on.
@@ -54,6 +55,8 @@ pub struct AppState {
     pub home_tz: TimeZone,
     /// `PASSKEY_STRICT`: accept only ML-DSA passkeys.
     pub passkey_strict: bool,
+    /// Sends web pushes.
+    pub pusher: Arc<Pusher>,
 }
 
 /// Fixed-window, global, in-memory rate limiter.
@@ -89,6 +92,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/progress", get(ranks::progress))
         .route("/api/requirements", get(ranks::requirements))
         .merge(web_app::routes())
+        .merge(push::routes())
         .route(
             "/api/checkin",
             post(checkin).layer(DefaultBodyLimit::max(MAX_BODY_BYTES)),
@@ -362,10 +366,14 @@ async fn record_checkin(state: &AppState, raw: &RawCheckin<'_>) -> Result<Reply,
         .await?;
 
     let kind = match event {
-        CheckinEvent::Arrive | CheckinEvent::Nfc => ReplyKind::Arrive {
-            intention: store::latest_intention(&mut *tx).await?,
-        },
+        CheckinEvent::Arrive | CheckinEvent::Nfc => {
+            push::cancel(&mut tx, &session_id).await?;
+            ReplyKind::Arrive {
+                intention: store::latest_intention(&mut *tx).await?,
+            }
+        }
         CheckinEvent::Leave => {
+            push::schedule(&mut tx, &session_id, at).await?;
             let session_type = last
                 .as_ref()
                 .filter(|s| s.id == session_id)

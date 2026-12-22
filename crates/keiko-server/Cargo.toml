@@ -15,7 +15,7 @@ hmac = "0.13"
 keiko-core = { path = "../keiko-core" }
 jiff = { version = "1.1", default-features = false, features = ["std"] }
 nix = { version = "0.32", default-features = false, features = ["user", "fs"] }
-hyper = { version = "1", features = ["http1", "server"] }
+hyper = { version = "1", features = ["http1", "server", "client"] }
 hyper-util = { version = "0.1", features = ["tokio", "service"] }
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "logging"] }
 rustls-acme = { version = "0.15", default-features = false, features = ["aws-lc-rs", "webpki-roots"] }
@@ -33,6 +33,7 @@ maud = "0.28.0"
 ciborium = "0.2"
 base64 = "0.22"
 aws-lc-rs = "1.20"
+webpki-roots = "1"
 toml = "1.2"
 
 [dev-dependencies]
