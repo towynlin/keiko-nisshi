@@ -1,6 +1,8 @@
 //! This device's web push subscription (ADR 0005). `public/sw.js` shows the notifications.
 
 use js_sys::Reflect;
+use leptos::prelude::window_event_listener;
+use leptos::task::spawn_local;
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::JsFuture;
 use web_sys::{
@@ -9,6 +11,28 @@ use web_sys::{
 };
 
 use crate::api;
+
+/// `localStorage` key, present while the user wants notifications on this device. Tells
+/// a subscription the browser dropped from one the user turned off.
+const WANTED: &str = "keiko-push-wanted";
+
+fn storage() -> Option<web_sys::Storage> {
+    web_sys::window()?.local_storage().ok().flatten()
+}
+
+fn wanted() -> bool {
+    storage().is_some_and(|s| matches!(s.get_item(WANTED), Ok(Some(_))))
+}
+
+fn set_wanted(on: bool) {
+    if let Some(s) = storage() {
+        let _ = if on {
+            s.set_item(WANTED, "1")
+        } else {
+            s.remove_item(WANTED)
+        };
+    }
+}
 
 /// iOS has these only in an app added to the Home Screen.
 pub fn supported() -> bool {
@@ -51,14 +75,33 @@ async fn current() -> Result<Option<PushSubscription>, String> {
     Ok(sub.dyn_into().ok())
 }
 
+/// Keeps the server's copy of the subscription current: on app load, and on `online`.
+/// Failures are ignored; the next load tries again.
+pub fn keep_registered() {
+    let run = || {
+        spawn_local(async {
+            let _ = refresh().await;
+        })
+    };
+    run();
+    _ = window_event_listener(leptos::ev::online, move |_| run());
+}
+
 /// Whether this device is subscribed. Registers the subscription with the server again,
-/// in case the server lost it.
+/// in case the browser replaced it or the server lost it. Subscribes again if the browser
+/// dropped it.
 pub async fn refresh() -> Result<bool, String> {
     if !supported() {
         return Ok(false);
     }
     match current().await? {
-        Some(sub) => api::push_subscribe(&sub.endpoint()).await.map(|()| true),
+        Some(sub) => {
+            set_wanted(true);
+            api::push_subscribe(&sub.endpoint()).await.map(|()| true)
+        }
+        None if wanted() && Notification::permission() == NotificationPermission::Granted => {
+            subscribe().await.map(|()| true)
+        }
         None => Ok(false),
     }
 }
@@ -77,6 +120,11 @@ pub async fn enable(permission: js_sys::Promise) -> Result<(), String> {
     if answer.as_string().as_deref() != Some("granted") {
         return Err("Notifications weren't allowed.".into());
     }
+    subscribe().await
+}
+
+/// Needs permission.
+async fn subscribe() -> Result<(), String> {
     let key = api::push_key().await?;
     let options = PushSubscriptionOptionsInit::new();
     options.set_user_visible_only(true);
@@ -88,16 +136,19 @@ pub async fn enable(permission: js_sys::Promise) -> Result<(), String> {
             .map_err(message)?
             .dyn_into()
             .map_err(message)?;
+    set_wanted(true);
     api::push_subscribe(&sub.endpoint()).await
 }
 
 pub async fn disable() -> Result<(), String> {
     let Some(sub) = current().await? else {
+        set_wanted(false);
         return Ok(());
     };
     api::push_unsubscribe(&sub.endpoint()).await?;
     JsFuture::from(sub.unsubscribe().map_err(message)?)
         .await
         .map_err(message)?;
+    set_wanted(false);
     Ok(())
 }

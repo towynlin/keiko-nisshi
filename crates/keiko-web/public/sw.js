@@ -85,6 +85,29 @@ async function notify() {
   });
 }
 
+// The browser replaced or dropped the subscription: tell the server, or pushes stop. Not every
+// browser sends this event, and it fails when signed out, so the app also checks on load.
+self.addEventListener("pushsubscriptionchange", (e) => {
+  e.waitUntil(resubscribe(e.newSubscription));
+});
+
+async function resubscribe(replacement) {
+  const manager = self.registration.pushManager;
+  let sub = replacement ?? (await manager.getSubscription());
+  if (!sub) {
+    const resp = await fetch("/api/push/key");
+    if (!resp.ok) throw new Error(`push key: HTTP ${resp.status}`);
+    const { key } = await resp.json();
+    sub = await manager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+  }
+  const resp = await fetch("/api/push/subscribe", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ endpoint: sub.endpoint }),
+  });
+  if (!resp.ok) throw new Error(`push subscribe: HTTP ${resp.status}`);
+}
+
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
   e.waitUntil(self.clients.openWindow(e.notification.data?.url ?? SHELL));
