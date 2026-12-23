@@ -50,7 +50,8 @@ const TTL_SECS: &str = "43200";
 const JWT_LIFETIME: SignedDuration = SignedDuration::from_hours(12);
 const JWT_REUSE: SignedDuration = SignedDuration::from_hours(6);
 const SEND_TIMEOUT: Duration = Duration::from_secs(15);
-const RETRY_AFTER: [Duration; 2] = [Duration::from_secs(2), Duration::from_secs(10)];
+/// Waits between attempts within one `send_due`.
+pub const RETRY_AFTER: [Duration; 2] = [Duration::from_secs(2), Duration::from_secs(10)];
 const MAX_BODY_BYTES: usize = 4096;
 const MAX_SUBSCRIPTIONS: i64 = 20;
 
@@ -91,6 +92,14 @@ pub struct Pusher {
     /// The last token: (audience, signed at, token). Apple asks for at most one new
     /// token an hour.
     token: Mutex<Option<(String, Timestamp, String)>>,
+}
+
+/// What `send_all` achieved, in devices.
+struct Delivery {
+    sent: usize,
+    total: usize,
+    /// Failed, but may work later.
+    retry: usize,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -225,16 +234,20 @@ impl Pusher {
     }
 
     /// Pushes to every device, retrying after each of `retries`, and forgets the ones
-    /// that are gone. Returns (sent, total).
+    /// that are gone.
     async fn send_all(
         &self,
         db: &SqlitePool,
         retries: &[Duration],
-    ) -> Result<(usize, usize), sqlx::Error> {
+    ) -> Result<Delivery, sqlx::Error> {
         let endpoints: Vec<String> = sqlx::query_scalar("SELECT endpoint FROM push_subscriptions")
             .fetch_all(db)
             .await?;
-        let mut sent = 0;
+        let mut delivery = Delivery {
+            sent: 0,
+            total: endpoints.len(),
+            retry: 0,
+        };
         for endpoint in &endpoints {
             let mut outcome = self.send(endpoint).await;
             for wait in retries {
@@ -245,14 +258,15 @@ impl Pusher {
                 outcome = self.send(endpoint).await;
             }
             match outcome {
-                Outcome::Sent => sent += 1,
+                Outcome::Sent => delivery.sent += 1,
                 Outcome::Gone => unsubscribe_endpoint(db, endpoint).await?,
                 Outcome::Retry | Outcome::Rejected => {
+                    delivery.retry += usize::from(outcome == Outcome::Retry);
                     tracing::error!(?outcome, "push not delivered")
                 }
             }
         }
-        Ok((sent, endpoints.len()))
+        Ok(delivery)
     }
 }
 
@@ -292,8 +306,15 @@ pub async fn pending(db: &SqlitePool) -> Result<bool, sqlx::Error> {
 }
 
 /// Sends the pushes due by `now`, except for sessions already written about or deleted.
-/// Each is marked sent first, so it goes out at most once.
-pub async fn send_due(db: &SqlitePool, pusher: &Pusher, now: Timestamp) -> Result<(), sqlx::Error> {
+/// Each is marked sent first, so it goes out at most once and the service worker can
+/// fetch it at once. If a temporary failure kept it from every device, it is unmarked,
+/// and a later call tries again until it is `STALE`. Returns whether any device got a push.
+pub async fn send_due(
+    db: &SqlitePool,
+    pusher: &Pusher,
+    now: Timestamp,
+    retries: &[Duration],
+) -> Result<bool, sqlx::Error> {
     sqlx::query(
         "DELETE FROM push_notices WHERE sent_at IS NULL AND due_at <= ?1 AND (due_at < ?2 \
          OR EXISTS (SELECT 1 FROM entries e WHERE e.session_id = push_notices.session_id \
@@ -304,18 +325,28 @@ pub async fn send_due(db: &SqlitePool, pusher: &Pusher, now: Timestamp) -> Resul
     .bind(rfc3339(now - STALE))
     .execute(db)
     .await?;
-    let due =
-        sqlx::query("UPDATE push_notices SET sent_at = ?1 WHERE sent_at IS NULL AND due_at <= ?1")
-            .bind(rfc3339(now))
-            .execute(db)
-            .await?
-            .rows_affected();
-    if due > 0 {
-        // One push covers them all: the service worker shows the latest.
-        let (sent, total) = pusher.send_all(db, &RETRY_AFTER).await?;
-        tracing::info!(sent, total, "session push");
+    let due: Vec<String> = sqlx::query_scalar(
+        "UPDATE push_notices SET sent_at = ?1 WHERE sent_at IS NULL AND due_at <= ?1 \
+         RETURNING session_id",
+    )
+    .bind(rfc3339(now))
+    .fetch_all(db)
+    .await?;
+    if due.is_empty() {
+        return Ok(false);
     }
-    Ok(())
+    // One push covers them all: the service worker shows the latest.
+    let Delivery { sent, total, retry } = pusher.send_all(db, retries).await?;
+    tracing::info!(sent, total, retry, "session push");
+    if sent == 0 && retry > 0 {
+        for session_id in &due {
+            sqlx::query("UPDATE push_notices SET sent_at = NULL WHERE session_id = ?")
+                .bind(session_id)
+                .execute(db)
+                .await?;
+        }
+    }
+    Ok(sent > 0)
 }
 
 pub fn routes() -> Router<AppState> {
@@ -424,7 +455,7 @@ async fn unsubscribe(_: ApiUser, State(state): State<AppState>, body: Bytes) -> 
 /// `{"ok": true, "sent", "total"}`: how many devices' push services accepted it.
 async fn test(_: ApiUser, State(state): State<AppState>) -> Response {
     match state.pusher.send_all(&state.db, &[]).await {
-        Ok((sent, total)) => {
+        Ok(Delivery { sent, total, .. }) => {
             Json(serde_json::json!({ "ok": true, "sent": sent, "total": total })).into_response()
         }
         Err(e) => internal_error(e),

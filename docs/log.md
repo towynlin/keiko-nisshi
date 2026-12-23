@@ -1,5 +1,8 @@
 # Directory Update Log
 
+## 2026-12-23
+* **Update**: [ADR 0005](adr/0005-web-push.md): undelivered pushes are retried until 6 hours late, and the idle exit waits for handshakes and for the phone to fetch the question.
+
 ## 2026-12-22
 * **Creation**: Added [ADR 0005](adr/0005-web-push.md): an empty web push 30 minutes after Leave replaces opening the write link from the Shortcut, which fails on a locked phone. [DESIGN §5, §8](DESIGN.md#5-triggers) updated.
 

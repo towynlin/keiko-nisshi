@@ -97,7 +97,7 @@ async fn leave_pushes_once_after_the_delay() {
     let left = checkin(&s, "leave").await;
     assert!(pending(&s.db).await.unwrap());
 
-    send_due(&s.db, &s.pusher, after(DELAY.as_mins() - 1))
+    send_due(&s.db, &s.pusher, after(DELAY.as_mins() - 1), &[])
         .await
         .unwrap();
     assert!(log.lock().unwrap().is_empty(), "too early");
@@ -105,13 +105,13 @@ async fn leave_pushes_once_after_the_delay() {
     let (_, none) = api(&s, "GET", "/api/push/notice", &c, "").await;
     assert_eq!(none["notice"], Value::Null);
 
-    send_due(&s.db, &s.pusher, after(DELAY.as_mins() + 1))
+    send_due(&s.db, &s.pusher, after(DELAY.as_mins() + 1), &[])
         .await
         .unwrap();
     assert!(!pending(&s.db).await.unwrap());
     // A late repeat Leave doesn't push again.
     checkin(&s, "leave").await;
-    send_due(&s.db, &s.pusher, after(DELAY.as_mins() * 2 + 2))
+    send_due(&s.db, &s.pusher, after(DELAY.as_mins() * 2 + 2), &[])
         .await
         .unwrap();
 
@@ -168,7 +168,9 @@ async fn no_push_if_back_written_stale_or_unsubscribed() {
     assert!(!pending(&s.db).await.unwrap(), "back in the dōjō");
 
     let left = checkin(&s, "leave").await;
-    send_due(&s.db, &s.pusher, after(8 * 60)).await.unwrap();
+    send_due(&s.db, &s.pusher, after(8 * 60), &[])
+        .await
+        .unwrap();
     assert!(!pending(&s.db).await.unwrap(), "stale");
 
     checkin(&s, "leave").await;
@@ -179,10 +181,39 @@ async fn no_push_if_back_written_stale_or_unsubscribed() {
     );
     let (status, _) = api(&s, "POST", &path, &c, r#"{"reflection":"done"}"#).await;
     assert_eq!(status, 200);
-    send_due(&s.db, &s.pusher, due()).await.unwrap();
+    send_due(&s.db, &s.pusher, due(), &[]).await.unwrap();
     assert!(!pending(&s.db).await.unwrap(), "already written");
 
     assert!(log.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn temporary_failure_is_retried_later() {
+    let (s, log) = server().await;
+    let send = |minutes| send_due(&s.db, &s.pusher, after(minutes), &[]);
+    let due = DELAY.as_mins() + 1;
+
+    device(&s, 503).await;
+    checkin(&s, "leave").await;
+    assert!(!send(due).await.unwrap());
+    assert!(pending(&s.db).await.unwrap(), "kept for a later try");
+
+    // One device is enough: retrying would push to it twice.
+    device(&s, 201).await;
+    assert!(send(due + 1).await.unwrap());
+    assert!(!pending(&s.db).await.unwrap());
+    assert!(!send(due + 2).await.unwrap());
+    assert_eq!(log.lock().unwrap().len(), 3);
+}
+
+#[tokio::test]
+async fn permanent_failure_is_not_retried() {
+    let (s, _) = server().await;
+    device(&s, 403).await;
+    checkin(&s, "leave").await;
+    let due = after(DELAY.as_mins() + 1);
+    assert!(!send_due(&s.db, &s.pusher, due, &[]).await.unwrap());
+    assert!(!pending(&s.db).await.unwrap());
 }
 
 #[tokio::test]

@@ -203,13 +203,17 @@ async fn housekeeping(
     every.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     loop {
         every.tick().await;
-        if let Err(e) = push::send_due(&db, &pusher, jiff::Timestamp::now()).await {
-            tracing::error!(error = %e, "send due pushes failed");
+        match push::send_due(&db, &pusher, jiff::Timestamp::now(), &push::RETRY_AFTER).await {
+            // Stay up: the phone is about to fetch the question.
+            Ok(true) => activity.touch(),
+            Ok(false) => {}
+            Err(e) => tracing::error!(error = %e, "send due pushes failed"),
         }
-        // On a storage error, stay up rather than lose a push.
+        // On a storage error, stay up rather than lose a push. Check idleness last, so
+        // that a connection opened during the query counts.
         if idle_exit
-            && activity.idle_for(IDLE_AFTER)
             && matches!(push::pending(&db).await, Ok(false))
+            && activity.idle_for(IDLE_AFTER)
         {
             tracing::info!("idle, exiting");
             return;

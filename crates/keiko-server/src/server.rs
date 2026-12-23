@@ -66,10 +66,13 @@ pub async fn serve(
         };
         let (tls, router, db) = (tls.clone(), router.clone(), db.clone());
         let activity = activity.clone();
+        // Counted from accept, so the idle exit can't cut off a slow handshake.
+        let handshaking = activity.handshake();
         tokio::spawn(async move {
             match tokio::time::timeout(HANDSHAKE_TIMEOUT, handshake(tcp, &tls)).await {
                 Ok(Ok(Some(stream))) => {
                     let _active = activity.begin();
+                    drop(handshaking);
                     serve_connection(stream, router).await;
                 }
                 Ok(Ok(None)) => {}
