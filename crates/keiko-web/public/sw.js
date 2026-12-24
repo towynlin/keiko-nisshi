@@ -80,7 +80,9 @@ async function notify() {
   await self.registration.showNotification("稽古日誌", {
     body,
     icon: "/app/icons/icon-192.png",
+    // One at a time. Without renotify, replacing one that's still showing makes no alert.
     tag: "session",
+    renotify: true,
     data: { url },
   });
 }
