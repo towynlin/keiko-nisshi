@@ -1,10 +1,12 @@
 //! This device's web push subscription (ADR 0005). `public/sw.js` shows the notifications.
 
-use js_sys::Reflect;
+use std::cell::RefCell;
+
+use js_sys::{Promise, Reflect, Uint8Array};
 use leptos::prelude::window_event_listener;
 use leptos::task::spawn_local;
 use wasm_bindgen::{JsCast, JsValue};
-use wasm_bindgen_futures::JsFuture;
+use wasm_bindgen_futures::{JsFuture, future_to_promise};
 use web_sys::{
     Notification, NotificationPermission, PushSubscription, PushSubscriptionOptionsInit,
     ServiceWorkerRegistration,
@@ -87,17 +89,63 @@ pub fn keep_registered() {
     _ = window_event_listener(leptos::ev::online, move |_| run());
 }
 
+/// Whether `sub` was made with the server's `key`; if not, no push reaches it. True if
+/// the browser doesn't say.
+fn made_with(sub: &PushSubscription, key: &str) -> bool {
+    let Ok(Some(buffer)) = sub.options().application_server_key() else {
+        return true;
+    };
+    // `atob` takes standard base64, and gives one char per byte.
+    let Some(Ok(key)) = web_sys::window().map(|w| w.atob(&key.replace('-', "+").replace('_', "/")))
+    else {
+        return true;
+    };
+    let bytes = Uint8Array::new(&buffer).to_vec();
+    key.chars()
+        .map(u32::from)
+        .eq(bytes.into_iter().map(u32::from))
+}
+
+thread_local! {
+    /// The `refresh` in progress. Callers share it: two at once could undo each other's
+    /// new subscription.
+    static REFRESH: RefCell<Option<Promise>> = const { RefCell::new(None) };
+}
+
 /// Whether this device is subscribed. Registers the subscription with the server again,
 /// in case the browser replaced it or the server lost it. Subscribes again if the browser
-/// dropped it.
+/// dropped it or the server's key changed.
 pub async fn refresh() -> Result<bool, String> {
+    let promise = REFRESH.with_borrow_mut(|r| {
+        r.get_or_insert_with(|| {
+            future_to_promise(async {
+                let result = refresh_now().await;
+                REFRESH.take();
+                result.map(JsValue::from).map_err(JsValue::from)
+            })
+        })
+        .clone()
+    });
+    JsFuture::from(promise)
+        .await
+        .map(|on| on.is_truthy())
+        .map_err(|e| e.as_string().unwrap_or_else(|| message(e)))
+}
+
+async fn refresh_now() -> Result<bool, String> {
     if !supported() {
         return Ok(false);
     }
     match current().await? {
         Some(sub) => {
             set_wanted(true);
-            api::push_subscribe(&sub.endpoint()).await.map(|()| true)
+            if made_with(&sub, &api::push_key().await?) {
+                api::push_subscribe(&sub.endpoint()).await?;
+            } else {
+                remove(&sub).await?;
+                subscribe().await?;
+            }
+            Ok(true)
         }
         None if wanted() && Notification::permission() == NotificationPermission::Granted => {
             subscribe().await.map(|()| true)
@@ -108,14 +156,14 @@ pub async fn refresh() -> Result<bool, String> {
 
 /// Asks for permission. Call it directly in the click handler: iOS ignores requests made
 /// any later.
-pub fn ask() -> Result<js_sys::Promise, String> {
+pub fn ask() -> Result<Promise, String> {
     Notification::request_permission()
         .map(JsCast::unchecked_into)
         .map_err(message)
 }
 
 /// Subscribes this device once `permission` (from [`ask`]) is granted.
-pub async fn enable(permission: js_sys::Promise) -> Result<(), String> {
+pub async fn enable(permission: Promise) -> Result<(), String> {
     let answer = JsFuture::from(permission).await.map_err(message)?;
     if answer.as_string().as_deref() != Some("granted") {
         return Err("Notifications weren't allowed.".into());
@@ -145,10 +193,15 @@ pub async fn disable() -> Result<(), String> {
         set_wanted(false);
         return Ok(());
     };
+    remove(&sub).await?;
+    set_wanted(false);
+    Ok(())
+}
+
+async fn remove(sub: &PushSubscription) -> Result<(), String> {
     api::push_unsubscribe(&sub.endpoint()).await?;
     JsFuture::from(sub.unsubscribe().map_err(message)?)
         .await
         .map_err(message)?;
-    set_wanted(false);
     Ok(())
 }

@@ -22,7 +22,7 @@ Web push can prompt later and opens the page on tap. But its payload encryption 
 - **Empty pushes.** The push carries no payload. The service worker fetches the question from `GET /api/push/notice` over our own PQ-only TLS. The push service (Apple) learns only that a push happened, and when.
 - **30 minutes after Leave**, the same as the reopen window, so stepping out between classes never pushes. At most one per session, and none if the reflection is already written or the push is over 6 hours late. If a temporary failure keeps it from every device, the server retries until then.
 - **The server decides when to stop.** `IDLE_EXIT=true` with Fly's `auto_stop_machines = 'off'`: it exits with code 0 after 5 idle minutes, unless a push is pending or a handshake is in progress. Sending a push restarts the 5 minutes, so the server is up when the phone fetches the question. Fly starts it on the next connection. Pending pushes are in SQLite, so a restart keeps them.
-- **Subscriptions are kept current.** The service worker registers a changed subscription, and the app checks on every load, subscribing again if the browser dropped it. Turning notifications off on the device sticks.
+- **Subscriptions are kept current.** The service worker registers a changed subscription, and the app checks on every load, subscribing again if the browser dropped it or the VAPID key changed. Turning notifications off on the device sticks.
 - **The VAPID key** is generated at first start and kept in SQLite: nothing to configure.
 
 ## Consequences
@@ -30,7 +30,7 @@ Web push can prompt later and opens the page on tap. But its payload encryption 
 - **Classical exception:** VAPID (RFC 8292) requires ES256. It authenticates us to the push service and protects no content.
 - The question needs a valid login cookie. Without one, or offline, the notification is generic and opens Home.
 - On iPhone it works only from the Home Screen app.
-- Losing the database loses the VAPID key; devices must turn notifications on again.
+- Losing the database loses the VAPID key; each device gets no pushes until the app is next opened there, signed in.
 
 **Rejected:** iOS Reminders from the Shortcut (one more chore), encrypted payloads (P-256), an always-on machine (cost).
 
