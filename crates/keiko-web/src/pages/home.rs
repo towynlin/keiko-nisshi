@@ -88,5 +88,6 @@ pub fn Home() -> impl IntoView {
                 }
             }).collect_view()}
         </ul>
+        <p class="meta"><a href="/app/settings/notifications">"Notifications"</a></p>
     }
 }

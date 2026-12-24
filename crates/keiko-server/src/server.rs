@@ -14,6 +14,7 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio_rustls::LazyConfigAcceptor;
 
 use crate::app::ConnInfo;
+use crate::idle::Activity;
 use crate::tls::TlsConfigs;
 
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
@@ -48,7 +49,13 @@ impl Offered {
     }
 }
 
-pub async fn serve(listener: TcpListener, tls: Arc<TlsConfigs>, router: Router, db: SqlitePool) {
+pub async fn serve(
+    listener: TcpListener,
+    tls: Arc<TlsConfigs>,
+    router: Router,
+    db: SqlitePool,
+    activity: Arc<Activity>,
+) {
     loop {
         let (tcp, _peer) = match listener.accept().await {
             Ok(conn) => conn,
@@ -58,9 +65,16 @@ pub async fn serve(listener: TcpListener, tls: Arc<TlsConfigs>, router: Router, 
             }
         };
         let (tls, router, db) = (tls.clone(), router.clone(), db.clone());
+        let activity = activity.clone();
+        // Counted from accept, so the idle exit can't cut off a slow handshake.
+        let handshaking = activity.handshake();
         tokio::spawn(async move {
             match tokio::time::timeout(HANDSHAKE_TIMEOUT, handshake(tcp, &tls)).await {
-                Ok(Ok(Some(stream))) => serve_connection(stream, router).await,
+                Ok(Ok(Some(stream))) => {
+                    let _active = activity.begin();
+                    drop(handshaking);
+                    serve_connection(stream, router).await;
+                }
                 Ok(Ok(None)) => {}
                 Ok(Err((offered, error))) => record_failure(&db, offered, error).await,
                 Err(_) => tracing::debug!("handshake timed out"),

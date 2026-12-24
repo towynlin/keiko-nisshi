@@ -234,3 +234,60 @@ pub async fn save_write(
         s => Err(write_status(s)),
     }
 }
+
+async fn push_response<T: serde::de::DeserializeOwned>(
+    req: Result<gloo_net::http::Request, gloo_net::Error>,
+) -> Result<T, String> {
+    if !online() {
+        return Err("You're offline.".into());
+    }
+    let resp = req
+        .map_err(|e| e.to_string())?
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    match resp.status() {
+        200 => resp.json().await.map_err(|e| e.to_string()),
+        401 => Err("Sign in first.".into()),
+        s => Err(format!("HTTP {s}")),
+    }
+}
+
+/// `GET /api/push/key`: the `applicationServerKey`.
+pub async fn push_key() -> Result<String, String> {
+    #[derive(Deserialize)]
+    struct Body {
+        key: String,
+    }
+    push_response::<Body>(Request::get("/api/push/key").build())
+        .await
+        .map(|b| b.key)
+}
+
+/// `POST /api/push/subscribe`.
+pub async fn push_subscribe(endpoint: &str) -> Result<(), String> {
+    let body = serde_json::json!({ "endpoint": endpoint });
+    push_response::<serde_json::Value>(Request::post("/api/push/subscribe").json(&body))
+        .await
+        .map(drop)
+}
+
+/// `POST /api/push/unsubscribe`.
+pub async fn push_unsubscribe(endpoint: &str) -> Result<(), String> {
+    let body = serde_json::json!({ "endpoint": endpoint });
+    push_response::<serde_json::Value>(Request::post("/api/push/unsubscribe").json(&body))
+        .await
+        .map(drop)
+}
+
+/// How many devices' push services accepted a test push.
+#[derive(Debug, Clone, Copy, Deserialize)]
+pub struct PushTest {
+    pub sent: usize,
+    pub total: usize,
+}
+
+/// `POST /api/push/test`.
+pub async fn push_test() -> Result<PushTest, String> {
+    push_response(Request::post("/api/push/test").build()).await
+}

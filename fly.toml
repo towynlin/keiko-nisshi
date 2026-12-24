@@ -9,6 +9,7 @@ primary_region = 'sjc'
   ACME_CHALLENGE_ALLOW_CLASSICAL = 'false'
   ACME_PROD = 'true'
   DB_PATH = '/data/keiko.db'
+  IDLE_EXIT = 'true'
   LISTEN_ADDR = '[::]:8443'
   RUST_LOG = 'info'
 
@@ -19,7 +20,8 @@ primary_region = 'sjc'
 [[services]]
   protocol = 'tcp'
   internal_port = 8443
-  auto_stop_machines = 'stop'
+  # The server exits by itself when idle (IDLE_EXIT). Fly's auto-stop would drop pending pushes.
+  auto_stop_machines = 'off'
   auto_start_machines = true
   min_machines_running = 0
 
@@ -30,6 +32,10 @@ primary_region = 'sjc'
     interval = '15s'
     timeout = '2s'
     grace_period = '10s'
+
+# Exit code 0 (idle) stays stopped until the next connection; a crash restarts.
+[[restart]]
+  policy = 'on-failure'
 
 [[vm]]
   memory = '1gb'

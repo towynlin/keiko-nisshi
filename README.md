@@ -47,7 +47,7 @@ flowchart LR
   S3[(Backup)]
   LLM[LLM API]
   SC -->|POST check-in| API
-  SC -->|notification → open URL| PWA
+  API -->|empty web push → tap| PWA
   PWA <-->|sync| API
   API --- DB
   DB -.->|Litestream, planned| S3

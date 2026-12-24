@@ -1,5 +1,11 @@
 # Directory Update Log
 
+## 2026-12-23
+* **Update**: [ADR 0005](adr/0005-web-push.md): undelivered pushes are retried until 6 hours late, and the idle exit waits for handshakes and for the phone to fetch the question. Devices re-register a subscription the browser replaced or dropped, or made with an old VAPID key.
+
+## 2026-12-22
+* **Creation**: Added [ADR 0005](adr/0005-web-push.md): an empty web push 30 minutes after Leave replaces opening the write link from the Shortcut, which fails on a locked phone. [DESIGN §5, §8](DESIGN.md#5-triggers) updated.
+
 ## 2026-12-16
 * **Update**: Retired the class question "What's one thing to work on next time?" (it repeated the write page's intention field); "How did class go?" is asked first. The PWA skips requests while offline, which avoids an iOS airplane-mode alert.
 * **Update**: [DESIGN §8, §12](DESIGN.md#12-open-questions): iCloud Keychain on iOS 27.2.1 does not create ML-DSA passkeys. Rejected passkey registrations log the COSE algorithm.
