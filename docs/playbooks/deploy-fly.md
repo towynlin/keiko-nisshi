@@ -13,7 +13,7 @@ generated: { by: "agent:claude-code", at: "2026-12-16T06:00:00Z" }
 - After deploying or switching `ACME_PROD`, wait about a minute for issuance. Until then, handshakes fail with alert 49 (`access_denied`): no certificate is loaded yet. That's not a TLS-policy problem.
 - The server refuses to start if a required variable is missing or malformed. The [server README](../../crates/keiko-server/README.md#configuration) lists them all; `repo-checks` fails if one is missing there. Set new ones with `fly secrets set --stage`, then deploy, so the running machine never restarts half-configured. Steps are in the [server README](../../crates/keiko-server/README.md#deploy-to-fly).
 - After deploying, set up the phone: [Shortcuts and Safari sign-in](../../shortcuts/README.md).
-- The runtime image has no shell. Use `fly ssh sftp get /data/keiko.db`, not `fly ssh console`. There's no `-wal` file, because sqlx leaves the default rollback journal.
+- The runtime image has no shell. Copy the database with `scripts/fetch-db-copy.sh`, not `fly ssh console`. There's no `-wal` file, because sqlx leaves the default rollback journal.
 - The machine stops itself when idle (`IDLE_EXIT`, exit code 0) and Fly starts it on the next connection. Keep `auto_stop_machines = 'off'`: Fly's auto-stop would drop pending pushes ([ADR 0005](../adr/0005-web-push.md)); `repo-checks` enforces it.
 - The deployment is IPv6-only, so IPv4-only networks can't reach it.
 - `scripts/check-pq.sh` needs OpenSSL 3.5 or later.
