@@ -80,9 +80,9 @@ async fn cookie(s: &Server) -> String {
     set.split(';').next().unwrap().to_string()
 }
 
-/// (kind, body, prompt_key, deleted) of every entry, by kind.
-async fn entries(s: &Server) -> Vec<(String, String, Option<String>, bool)> {
-    sqlx::query_as("SELECT kind, body, prompt_key, deleted FROM entries ORDER BY kind")
+/// (kind, body, deleted) of every entry, by kind.
+async fn entries(s: &Server) -> Vec<(String, String, bool)> {
+    sqlx::query_as("SELECT kind, body, deleted FROM entries ORDER BY kind")
         .fetch_all(&s.db)
         .await
         .unwrap()
@@ -96,8 +96,6 @@ async fn signed_link_reads_and_saves_without_cookie() {
     let (status, headers, page) = get(&s, &api(sid, &q), "").await;
     assert_eq!(status, 200, "{page}");
     assert!(!headers.to_ascii_lowercase().contains("set-cookie"));
-    assert_eq!(page["question"], json["question"]);
-    assert_eq!(page["prompt_key"], json["prompt_key"]);
     assert_eq!(page["dojo"], "Test Dōjō");
     assert_eq!(page["session_type"], "class");
     assert_eq!(page["reflection"], "");
@@ -106,17 +104,11 @@ async fn signed_link_reads_and_saves_without_cookie() {
     let (status, resp) = post(&s, &api(sid, &q), &body).await;
     assert_eq!(status, 200);
     assert_eq!(resp["ok"], true);
-    let key = json["prompt_key"].as_str().unwrap().to_string();
     assert_eq!(
         entries(&s).await,
         vec![
-            ("intention".into(), "Breathe".into(), None, false),
-            (
-                "reflection".into(),
-                "Kept my center".into(),
-                Some(key),
-                false
-            ),
+            ("intention".into(), "Breathe".into(), false),
+            ("reflection".into(), "Kept my center".into(), false),
         ]
     );
     let (_, _, page) = get(&s, &api(sid, &q), "").await;
@@ -147,24 +139,38 @@ async fn link_grants_only_its_session() {
     // No link, no cookie: 401, and the link opens no other API.
     assert_eq!(get(&s, &api(&first["session_id"], ""), "").await.0, 401);
     assert_eq!(get(&s, &format!("/api/me?{q}"), "").await.0, 401);
-    assert_eq!(get(&s, &format!("/api/prompts?{q}"), "").await.0, 401);
+    assert_eq!(get(&s, &format!("/api/progress?{q}"), "").await.0, 401);
     assert!(entries(&s).await.is_empty());
 }
 
 #[tokio::test]
-async fn cookie_works_and_prompts_list_asked_questions() {
+async fn cookie_works() {
     let s = start(AcmeChallenge::Disabled).await;
     let (json, _) = leave(&s).await;
     let c = cookie(&s).await;
     let (status, _, page) = get(&s, &api(&json["session_id"], ""), &c).await;
     assert_eq!(status, 200);
-    assert_eq!(page["prompt_key"], json["prompt_key"]);
-    let (status, _, list) = get(&s, "/api/prompts", &c).await;
-    assert_eq!(status, 200);
-    assert_eq!(
-        list["prompts"],
-        json!([{"session_id": json["session_id"], "prompt_key": json["prompt_key"]}])
-    );
+    assert_eq!(page["session_id"], json["session_id"]);
+}
+
+#[tokio::test]
+async fn instructor_is_set_and_cleared() {
+    let s = start(AcmeChallenge::Disabled).await;
+    let (json, q) = leave(&s).await;
+    let path = api(&json["session_id"], &q);
+    assert_eq!(get(&s, &path, "").await.2["instructor"], "");
+    for (body, want) in [
+        (r#"{"instructor":" Tanaka sensei "}"#, "Tanaka sensei"),
+        (r#"{"instructor":""}"#, ""),
+    ] {
+        assert_eq!(post(&s, &path, body).await.0, 200);
+        assert_eq!(get(&s, &path, "").await.2["instructor"], want, "{body}");
+    }
+    let stored: Option<String> = sqlx::query_scalar("SELECT instructor FROM sessions")
+        .fetch_one(&s.db)
+        .await
+        .unwrap();
+    assert_eq!(stored, None);
 }
 
 #[tokio::test]
@@ -193,8 +199,8 @@ async fn saving_twice_updates_rows_and_empty_deletes() {
     );
     post(&s, &path, r#"{"reflection":"two","intention":" "}"#).await;
     let rows = entries(&s).await;
-    assert!(rows[0].3, "intention deleted");
-    assert!(!rows[1].3);
+    assert!(rows[0].2, "intention deleted");
+    assert!(!rows[1].2);
 }
 
 #[tokio::test]

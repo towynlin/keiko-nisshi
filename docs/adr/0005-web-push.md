@@ -9,7 +9,7 @@ generated: { by: "agent:claude-code", at: "2026-12-22T00:00:00Z" }
 
 # ADR 0005 — Empty web pushes, sent 30 minutes after Leave
 
-**Decided:** 2026-12-22 · **Related:** [DESIGN §5](../DESIGN.md#5-triggers), [§8](../DESIGN.md#8-cryptography-and-auth--post-quantum-policy)
+**Decided:** 2026-12-22 · **Amended:** 2026-12-30: per-session questions are gone; the notice carries only the session, and the notification text is fixed · **Related:** [DESIGN §5](../DESIGN.md#5-triggers), [§8](../DESIGN.md#8-cryptography-and-auth--post-quantum-policy)
 
 ## Context
 

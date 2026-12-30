@@ -204,7 +204,7 @@ async fn housekeeping(
     loop {
         every.tick().await;
         match push::send_due(&db, &pusher, jiff::Timestamp::now(), &push::RETRY_AFTER).await {
-            // Stay up: the phone is about to fetch the question.
+            // Stay up: the phone is about to fetch the notice.
             Ok(true) => activity.touch(),
             Ok(false) => {}
             Err(e) => tracing::error!(error = %e, "send due pushes failed"),

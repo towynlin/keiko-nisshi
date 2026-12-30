@@ -15,14 +15,14 @@ The server is [`crates/keiko-server`](crates/keiko-server/README.md), the PWA is
 Most training logs are forms. Forms get abandoned. 稽古日誌 is built on three rules:
 
 1. **Showing up counts, even if you write nothing.** Attendance is logged automatically when you're at the dōjō.
-2. **One question, not a form.** After class you get a single prompt. One word is a valid answer.
+2. **Notes, not a form.** After class you get a blank space for notes and one thing to work on next time. One word is enough.
 3. **No streaks.** Missing a note never costs you anything.
 
 ## Features
 
 - **Automatic attendance** — an iOS Shortcuts *Arrive/Leave* automation (zero-power geofence) logs the day. NFC tag and manual entry as fallbacks.
 - **Arrive → see your intention.** When you walk into the dōjō, the app shows what you said you'd work on last time.
-- **Leave → one question.** "What did sensei emphasize?" "What felt off?" "One thing for next time."
+- **Leave → one reminder.** Jot down notes and one thing to work on next time.
 - **Every kind of training** — regular class (通常稽古 *tsūjō geiko*), seminars (講習会 *kōshūkai*, several sessions a day, grouped as one event), and training at another dōjō while traveling (出稽古 *degeiko*), logged by hand in seconds.
 - **Organizations as a setting** — requirements are per organization, cite their source, and fall back to the parent organization (e.g. Aikikai Hombu) until verified. Later: AI-assisted lookup of an organization's published requirements.
 - **Rank tracking** — 段位 (だんい, *dan'i*) history with dates; days practiced since current rank, toward a configurable requirement for the next.

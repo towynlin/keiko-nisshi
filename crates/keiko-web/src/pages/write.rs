@@ -1,9 +1,8 @@
-//! `/app/write/{session_id}`: one question for a session, plus one thing to work
-//! on next time (DESIGN §2).
+//! `/app/write/{session_id}`: notes for a session, one thing to work on next
+//! time, and optionally the instructor (DESIGN §2).
 //!
 //! - **Store:** the session is on this device. Reads and writes go through the
-//!   store, so it works offline. The question is the saved reflection's, else
-//!   the cached one, else the server's; offline with none, a local pick.
+//!   store, so it works offline.
 //! - **Link:** opened from the Leave notification (`?exp=…&sig=…`) and signed
 //!   out, or the session isn't on this device. Reads and saves go straight to
 //!   `/api/sessions/{id}/write` with the link; online only. No cookie is set.
@@ -13,14 +12,13 @@
 
 use std::time::Duration;
 
+use keiko_core::EntryKind;
 use keiko_core::sync::{DojoRow, EntryRow, HOME_DOJO_ID, SessionRow};
-use keiko_core::{EntryKind, Question, SessionType};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use leptos_router::hooks::{use_params_map, use_query_map};
 
 use crate::api::{self, WriteError};
-use crate::prompts::{question, use_prompts};
 use crate::store::{Store, SyncState, use_store};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -93,7 +91,7 @@ fn WriteFor(id: String, link: String) -> impl IntoView {
     });
     move || match mode.get() {
         Mode::Wait => view! { <p class="meta">"Loading…"</p> }.into_any(),
-        Mode::Store => view! { <StoreWrite id=id.clone() link=link.clone()/> }.into_any(),
+        Mode::Store => view! { <StoreWrite id=id.clone()/> }.into_any(),
         Mode::Link => view! { <LinkWrite id=id.clone() link=link.clone()/> }.into_any(),
         Mode::Missing => {
             let msg = match store.state() {
@@ -127,9 +125,8 @@ fn entry(store: Store, session_id: &str, kind: EntryKind) -> Option<EntryRow> {
 }
 
 #[component]
-fn StoreWrite(id: String, link: String) -> impl IntoView {
+fn StoreWrite(id: String) -> impl IntoView {
     let store = use_store();
-    let prompts = use_prompts();
     let sid = id.clone();
     let session = Memo::new(move |_| store.get::<SessionRow>(&sid));
     let dojo = Memo::new(move |_| {
@@ -150,55 +147,25 @@ fn StoreWrite(id: String, link: String) -> impl IntoView {
         entry(store, &id, EntryKind::Reflection),
         entry(store, &id, EntryKind::Intention),
     );
-    let reflection = RwSignal::new(refl.as_ref().map(|e| e.body.clone()).unwrap_or_default());
+    let reflection = RwSignal::new(refl.map(|e| e.body).unwrap_or_default());
     let intention = RwSignal::new(intent.map(|e| e.body).unwrap_or_default());
+    // As loaded or last saved; only a change rewrites the session.
+    let saved_instructor = StoredValue::new(
+        session
+            .get_untracked()
+            .and_then(|s| s.instructor)
+            .unwrap_or_default(),
+    );
+    let instructor = RwSignal::new(saved_instructor.get_value());
     let status = RwSignal::new(None::<(bool, String)>);
 
-    // Resolve the question once.
-    let q = RwSignal::new(None::<&'static Question>);
-    let known = refl
-        .and_then(|e| e.prompt_key)
-        .and_then(|k| question(&k))
-        .or_else(|| prompts.get(&id));
-    match known {
-        Some(k) => q.set(Some(k)),
-        None => {
-            let (id, link) = (id.clone(), link.clone());
-            spawn_local(async move {
-                let picked = match api::write_page(&id, &link).await {
-                    Ok(p) => {
-                        question(&p.prompt_key).inspect(|_| prompts.remember(&id, &p.prompt_key))
-                    }
-                    Err(e) => {
-                        leptos::logging::warn!("write prompt: {e}");
-                        None
-                    }
-                };
-                let picked = picked.unwrap_or_else(|| {
-                    let t = session
-                        .get_untracked()
-                        .map_or(SessionType::Class, |s| s.session_type);
-                    prompts.pick(t)
-                });
-                q.set(Some(picked));
-            });
-        }
-    }
-
     let save = Callback::new(move |()| {
-        let Some(question) = q.get_untracked() else {
-            return;
-        };
         let result = [
-            (
-                EntryKind::Reflection,
-                reflection.get_untracked(),
-                Some(question.key),
-            ),
-            (EntryKind::Intention, intention.get_untracked(), None),
+            (EntryKind::Reflection, reflection.get_untracked()),
+            (EntryKind::Intention, intention.get_untracked()),
         ]
         .into_iter()
-        .try_for_each(|(kind, text, key)| {
+        .try_for_each(|(kind, text)| {
             let text = text.trim();
             let existing = entry(store, &id, kind);
             match (existing, text.is_empty()) {
@@ -211,7 +178,6 @@ fn StoreWrite(id: String, link: String) -> impl IntoView {
                     store.put(EntryRow {
                         id: eid,
                         session_id: Some(id.clone()),
-                        prompt_key: key.map(str::to_owned),
                         kind,
                         body: text.to_owned(),
                         created_at,
@@ -220,6 +186,20 @@ fn StoreWrite(id: String, link: String) -> impl IntoView {
                     })
                 }
             }
+        })
+        .and_then(|()| {
+            let text = instructor.get_untracked().trim().to_owned();
+            if text == saved_instructor.get_value() {
+                return Ok(());
+            }
+            if let Some(s) = store.get::<SessionRow>(&id) {
+                store.put(SessionRow {
+                    instructor: (!text.is_empty()).then(|| text.clone()),
+                    ..s
+                })?;
+            }
+            saved_instructor.set_value(text);
+            Ok(())
         });
         status.set(Some(match result {
             Ok(()) => (true, "Saved.".to_owned()),
@@ -227,15 +207,16 @@ fn StoreWrite(id: String, link: String) -> impl IntoView {
         }));
     });
 
-    move || match (session.get(), q.get()) {
-        (None, _) => view! { <p class="warn">"This session was deleted."</p> }.into_any(),
-        (Some(_), None) => view! { <p class="meta">"Loading…"</p> }.into_any(),
-        (Some(_), Some(question)) => view! {
+    // Saving the instructor changes the session; don't rebuild the form for that.
+    let exists = Memo::new(move |_| session.with(Option::is_some));
+    move || match exists.get() {
+        false => view! { <p class="warn">"This session was deleted."</p> }.into_any(),
+        true => view! {
             <WriteForm
                 meta=dojo.get().unwrap_or_default()
-                question=question.text.to_owned()
                 reflection
                 intention
+                instructor
                 status
                 on_save=save
             />
@@ -253,6 +234,7 @@ fn LinkWrite(id: String, link: String) -> impl IntoView {
     });
     let reflection = RwSignal::new(String::new());
     let intention = RwSignal::new(String::new());
+    let instructor = RwSignal::new(String::new());
     let status = RwSignal::new(None::<(bool, String)>);
     let saving = RwSignal::new(false);
     let save = Callback::new(move |()| {
@@ -267,6 +249,7 @@ fn LinkWrite(id: String, link: String) -> impl IntoView {
                 &link,
                 &reflection.get_untracked(),
                 &intention.get_untracked(),
+                &instructor.get_untracked(),
             )
             .await;
             status.set(Some(match r {
@@ -285,12 +268,13 @@ fn LinkWrite(id: String, link: String) -> impl IntoView {
                 Ok(p) => {
                     reflection.set(p.reflection.clone());
                     intention.set(p.intention.clone());
+                    instructor.set(p.instructor.clone());
                     view! {
                         <WriteForm
                             meta=meta(&p.local_date, &p.dojo)
-                            question=p.question.clone()
                             reflection
                             intention
+                            instructor
                             status
                             on_save=save
                         />
@@ -314,9 +298,9 @@ fn LinkWrite(id: String, link: String) -> impl IntoView {
 #[component]
 fn WriteForm(
     meta: String,
-    question: String,
     reflection: RwSignal<String>,
     intention: RwSignal<String>,
+    instructor: RwSignal<String>,
     status: RwSignal<Option<(bool, String)>>,
     on_save: Callback<()>,
 ) -> impl IntoView {
@@ -327,10 +311,12 @@ fn WriteForm(
     view! {
         <p class="meta">{meta}</p>
         <form class="write" on:submit=submit>
-            <label for="reflection"><strong>{question}</strong></label>
+            <label for="reflection"><strong>"Notes"</strong></label>
             <textarea id="reflection" rows="6" bind:value=reflection></textarea>
             <label for="intention">"One thing to work on next time"</label>
             <textarea id="intention" class="small" rows="2" bind:value=intention></textarea>
+            <label for="instructor">"Instructor"</label>
+            <input id="instructor" type="text" placeholder="optional" bind:value=instructor/>
             <button type="submit">"Save"</button>
         </form>
         {move || status.get().map(|(ok, m)| view! {

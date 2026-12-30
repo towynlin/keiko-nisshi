@@ -6,7 +6,6 @@ use leptos_router::path;
 
 use crate::components::sync_status::SyncStatus;
 use crate::pages;
-use crate::prompts::Prompts;
 use crate::push;
 use crate::requirements::Requirements;
 use crate::store::Store;
@@ -15,7 +14,6 @@ use crate::store::Store;
 pub fn App() -> impl IntoView {
     Store::provide();
     Requirements::provide();
-    Prompts::provide();
     push::keep_registered();
     view! {
         <Router base="/app">

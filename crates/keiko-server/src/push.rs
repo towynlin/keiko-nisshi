@@ -1,6 +1,6 @@
 //! Web push (ADR 0005): one notification per session, `DELAY` after Leave.
 //!
-//! Pushes are empty. The service worker fetches the question from
+//! Pushes are empty. The service worker fetches the session from
 //! `GET /api/push/notice` over our own PQ-only TLS, so the push service learns
 //! only that a push happened.
 //!
@@ -35,7 +35,7 @@ use tokio_rustls::TlsConnector;
 
 use crate::app::AppState;
 use crate::auth::ApiUser;
-use crate::{rfc3339, store};
+use crate::rfc3339;
 
 /// Leave → push. Equal to the reopen window (DESIGN §5), so a session that gets a
 /// push can no longer reopen.
@@ -462,12 +462,11 @@ async fn test(_: ApiUser, State(state): State<AppState>) -> Response {
     }
 }
 
-/// `{"ok": true, "notice": {"session_id", "question"} | null}`: the latest push of the
+/// `{"ok": true, "notice": {"session_id"} | null}`: the latest push of the
 /// last day.
 async fn notice(_: ApiUser, State(state): State<AppState>) -> Response {
-    let row: Result<Option<(String, String)>, _> = sqlx::query_as(
-        "SELECT n.session_id, p.prompt_key FROM push_notices n \
-         JOIN session_prompts p ON p.session_id = n.session_id \
+    let row: Result<Option<String>, _> = sqlx::query_scalar(
+        "SELECT n.session_id FROM push_notices n \
          JOIN sessions s ON s.id = n.session_id AND NOT s.deleted \
          WHERE n.sent_at > ? ORDER BY n.sent_at DESC, n.due_at DESC LIMIT 1",
     )
@@ -476,12 +475,7 @@ async fn notice(_: ApiUser, State(state): State<AppState>) -> Response {
     .await;
     match row {
         Ok(row) => {
-            let notice = row.map(|(session_id, key)| {
-                serde_json::json!({
-                    "session_id": session_id,
-                    "question": store::question(&key).map(|q| q.text),
-                })
-            });
+            let notice = row.map(|session_id| serde_json::json!({ "session_id": session_id }));
             Json(serde_json::json!({ "ok": true, "notice": notice })).into_response()
         }
         Err(e) => internal_error(e),

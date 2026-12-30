@@ -49,6 +49,7 @@ async fn arrive_leave_reopen_close() {
 
     let leave = checkin(&s, "leave").await;
     assert_eq!(leave["session_id"], sid.as_str());
+    assert_eq!(leave["message"], "How did class go?");
     let rows = sessions(&s).await;
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].1, "arrive");
@@ -70,8 +71,6 @@ async fn arrive_leave_reopen_close() {
 
     let leave2 = checkin(&s, "leave").await;
     assert_eq!(leave2["session_id"], sid.as_str());
-    // Same session, same question.
-    assert_eq!(leave2["prompt_key"], leave["prompt_key"]);
     assert!(sessions(&s).await[0].3.is_some());
 }
 
@@ -135,30 +134,4 @@ async fn arrive_returns_last_intention() {
     let arrive = checkin(&s, "arrive").await;
     assert_eq!(arrive["intention"], "Keep\nthe  center");
     assert_eq!(arrive["message"], "Today: Keep the center");
-}
-
-#[tokio::test]
-async fn leave_returns_question_and_rotates() {
-    let s = start(AcmeChallenge::Disabled).await;
-    let first = checkin(&s, "leave").await;
-    let key = first["prompt_key"].as_str().unwrap();
-    let q = keiko_server::store::question(key).expect("key from the pool");
-    assert_eq!(first["question"], q.text);
-    assert_eq!(first["message"], q.text);
-    let stored: String =
-        sqlx::query_scalar("SELECT prompt_key FROM session_prompts WHERE session_id = ?")
-            .bind(first["session_id"].as_str().unwrap())
-            .fetch_one(&s.db)
-            .await
-            .unwrap();
-    assert_eq!(stored, key);
-
-    // Move that session to yesterday, so the next Leave makes a new one.
-    sqlx::query("UPDATE sessions SET local_date = '2000-01-01'")
-        .execute(&s.db)
-        .await
-        .unwrap();
-    let second = checkin(&s, "leave").await;
-    assert_ne!(second["session_id"], first["session_id"]);
-    assert_ne!(second["prompt_key"], first["prompt_key"]);
 }

@@ -23,7 +23,7 @@ Set each automation to **Run Immediately**. Don't create a location automation w
 1. **Automation** → **+** → **Leave** → same dōjō and radius.
 2. **Get Contents of URL** with `event` = `leave`.
 
-That's all: 30 minutes later the server pushes the day's question to your phone, and tapping it opens the write page. Turn that on once, below. Don't open the response's `write_url` from the Shortcut: you leave with the phone locked, and iOS won't open an app then.
+That's all: 30 minutes later the server pushes a reminder to your phone, and tapping it opens the write page. Turn that on once, below. Don't open the response's `write_url` from the Shortcut: you leave with the phone locked, and iOS won't open an app then.
 
 ## Notifications
 
@@ -45,7 +45,7 @@ The app (`/app/`; `/` redirects there) needs a login cookie. Once per phone:
 1. Open `https://checkin.example.com/login` in Safari.
 2. Paste the login token (the one whose SHA-256 is `LOGIN_TOKEN_SHA256`; not the ingest token) and submit.
 
-The cookie lasts 30 days; sign in again when it expires. Signed out, notifications still arrive but without the question. A Home Screen copy of the app keeps its own sign-in and offline data, separate from Safari's, so sign in there too.
+The cookie lasts 30 days; sign in again when it expires. Signed out, notifications still arrive but open Home. A Home Screen copy of the app keeps its own sign-in and offline data, separate from Safari's, so sign in there too.
 
 ## Check it works
 
