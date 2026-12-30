@@ -3,7 +3,7 @@
 use gloo_net::http::Request;
 use keiko_core::Catalog;
 use keiko_core::sync::{SyncRequest, SyncResponse, Table};
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 
 /// Requests are skipped while the browser reports offline: in airplane mode,
 /// a request from an iOS home-screen app pops up a system alert.
@@ -113,44 +113,12 @@ impl std::fmt::Display for SyncError {
     }
 }
 
-/// One `GET /api/prompts` item: the question asked for a session.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Prompt {
-    pub session_id: String,
-    pub prompt_key: String,
-}
-
-#[derive(Deserialize)]
-struct PromptsBody {
-    prompts: Vec<Prompt>,
-}
-
-/// `GET /api/prompts`: newest first.
-pub async fn prompts() -> Result<Vec<Prompt>, String> {
-    if !online() {
-        return Err(OFFLINE.into());
-    }
-    let resp = Request::get("/api/prompts")
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
-    match resp.status() {
-        200 => resp
-            .json::<PromptsBody>()
-            .await
-            .map(|b| b.prompts)
-            .map_err(|e| e.to_string()),
-        s => Err(format!("HTTP {s}")),
-    }
-}
-
 /// `GET /api/sessions/{id}/write`.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct WritePage {
     pub local_date: String,
     pub dojo: String,
-    pub prompt_key: String,
-    pub question: String,
+    pub instructor: String,
     pub reflection: String,
     pub intention: String,
 }
@@ -218,11 +186,16 @@ pub async fn save_write(
     link: &str,
     reflection: &str,
     intention: &str,
+    instructor: &str,
 ) -> Result<(), WriteError> {
     if !online() {
         return Err(WriteError::Network(OFFLINE.into()));
     }
-    let body = serde_json::json!({ "reflection": reflection, "intention": intention });
+    let body = serde_json::json!({
+        "reflection": reflection,
+        "intention": intention,
+        "instructor": instructor,
+    });
     let resp = Request::post(&write_url(session_id, link))
         .json(&body)
         .map_err(|e| WriteError::Http(e.to_string()))?

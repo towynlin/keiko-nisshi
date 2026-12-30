@@ -158,7 +158,6 @@ pub struct SessionRow {
 pub struct EntryRow {
     pub id: String,
     pub session_id: Option<String>,
-    pub prompt_key: Option<String>,
     pub kind: EntryKind,
     pub body: String,
     pub created_at: String,
@@ -577,7 +576,6 @@ mod tests {
             Change::Entries(EntryRow {
                 id: ID.into(),
                 session_id: Some(ID2.into()),
-                prompt_key: Some("ukemi".into()),
                 kind: EntryKind::Reflection,
                 body: "Dōjō 一教".into(),
                 created_at: t.clone(),

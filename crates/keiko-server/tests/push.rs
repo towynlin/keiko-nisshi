@@ -147,10 +147,7 @@ async fn leave_pushes_once_after_the_delay() {
 
     let (status, notice) = api(&s, "GET", "/api/push/notice", &c, "").await;
     assert_eq!(status, 200);
-    assert_eq!(
-        notice["notice"],
-        json!({"session_id": left["session_id"], "question": left["question"]})
-    );
+    assert_eq!(notice["notice"], json!({"session_id": left["session_id"]}));
 }
 
 #[tokio::test]

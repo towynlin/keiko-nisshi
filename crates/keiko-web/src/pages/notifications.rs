@@ -1,4 +1,4 @@
-//! `/app/settings/notifications`: turn the after-class question on or off for this device.
+//! `/app/settings/notifications`: turn the after-class reminder on or off for this device.
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -94,7 +94,7 @@ pub fn Notifications() -> impl IntoView {
 
     view! {
         <h1>"Notifications"</h1>
-        <p>"One question, 30 minutes after you leave the dōjō. None if you've already written."</p>
+        <p>"One reminder, 30 minutes after you leave the dōjō. None if you've already written."</p>
         {controls}
         {move || status.get().map(|(ok, m)| view! {
             <p class=if ok { "" } else { "warn" }>{m}</p>

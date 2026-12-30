@@ -64,7 +64,7 @@ fn session(id: &str, updated_at: &str, deleted: bool) -> Value {
 
 fn entry(id: &str, session_id: &str) -> Value {
     json!({ "table": "entries", "row": {
-        "id": id, "session_id": session_id, "prompt_key": null, "kind": "reflection",
+        "id": id, "session_id": session_id, "kind": "reflection",
         "body": "Kept my center.", "created_at": now(), "updated_at": now(), "deleted": false,
     }})
 }

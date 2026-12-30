@@ -4,7 +4,6 @@
 mod count;
 mod glossary;
 mod progress;
-mod questions;
 mod rank;
 mod session;
 pub mod sync;
@@ -16,7 +15,6 @@ pub use progress::{
     Catalog, CatalogOrg, MembershipChangeError, change_membership, current_membership_row,
     current_rank_row, home_today, progress_from_rows, session_day,
 };
-pub use questions::{QUESTIONS, Question, pick_question};
 pub use rank::{
     Membership, Org, Progress, RANKS, Rank, Requirement, current_membership, current_rank,
     next_rank, rank_progress,

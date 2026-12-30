@@ -6,7 +6,6 @@ mod components;
 mod dates;
 mod idb;
 mod pages;
-mod prompts;
 mod push;
 mod requirements;
 mod store;

@@ -1,29 +1,25 @@
-//! The one-question write API behind the PWA's `/app/write/{session_id}` (DESIGN §2).
+//! The write API behind the PWA's `/app/write/{session_id}` (DESIGN §2).
 //!
-//! - `GET /api/prompts` (cookie): the questions asked for recent sessions, so the
-//!   PWA can show them offline.
-//! - `GET`/`POST /api/sessions/{session_id}/write` (cookie or signed link): the
-//!   session, its question and entries; save the reflection and intention. A link
-//!   authenticates each request for its one session and sets no cookie.
+//! `GET`/`POST /api/sessions/{session_id}/write` (cookie or signed link): the
+//! session and its entries; save the reflection, intention and instructor. A link
+//! authenticates each request for its one session and sets no cookie.
 
 use axum::Json;
 use axum::extract::{FromRequestParts, State};
 use axum::http::StatusCode;
 use axum::http::request::Parts;
 use axum::response::{IntoResponse, Response};
-use keiko_core::{EntryKind, Question};
-use serde::{Deserialize, Serialize};
+use keiko_core::EntryKind;
+use serde::Deserialize;
 
 use crate::app::AppState;
-use crate::auth::{ApiUser, SessionAccess};
+use crate::auth::SessionAccess;
 use crate::store;
 
 /// Longer fields get `413`.
 pub const MAX_FIELD_BYTES: usize = 16 * 1024;
-/// Two fields, each JSON-escaped at up to 6 bytes per byte, plus slack.
-pub const MAX_BODY_BYTES: usize = 12 * MAX_FIELD_BYTES + 1024;
-/// How many prompts `GET /api/prompts` returns, newest first.
-pub const PROMPTS_LIMIT: i64 = 200;
+/// Three fields, each JSON-escaped at up to 6 bytes per byte, plus slack.
+pub const MAX_BODY_BYTES: usize = 18 * MAX_FIELD_BYTES + 1024;
 
 fn error(status: StatusCode, msg: &str) -> Response {
     (
@@ -59,42 +55,8 @@ impl FromRequestParts<AppState> for ApiSessionAccess {
     }
 }
 
-#[derive(Serialize)]
-struct PromptJson {
-    session_id: String,
-    prompt_key: String,
-}
-
-/// `GET /api/prompts`: `{"ok": true, "prompts": [{"session_id", "prompt_key"}]}`,
-/// newest first, at most `PROMPTS_LIMIT`.
-pub async fn prompts(_: ApiUser, State(state): State<AppState>) -> Response {
-    let rows: Result<Vec<(String, String)>, _> = sqlx::query_as(
-        "SELECT session_id, prompt_key FROM session_prompts \
-         ORDER BY asked_at DESC, rowid DESC LIMIT ?",
-    )
-    .bind(PROMPTS_LIMIT)
-    .fetch_all(&state.db)
-    .await;
-    match rows {
-        Ok(rows) => {
-            let prompts: Vec<PromptJson> = rows
-                .into_iter()
-                .map(|(session_id, prompt_key)| PromptJson {
-                    session_id,
-                    prompt_key,
-                })
-                .collect();
-            Json(serde_json::json!({ "ok": true, "prompts": prompts })).into_response()
-        }
-        Err(e) => internal_error(e),
-    }
-}
-
-/// Session, dōjō name and question (asked now if it wasn't at Leave), or `404`.
-async fn load(
-    state: &AppState,
-    id: &str,
-) -> Result<(store::Session, String, &'static Question), Response> {
+/// Session and dōjō name, or `404`.
+async fn load(state: &AppState, id: &str) -> Result<(store::Session, String), Response> {
     let Some(s) = store::session(&state.db, id)
         .await
         .map_err(internal_error)?
@@ -105,18 +67,14 @@ async fn load(
         .await
         .map_err(internal_error)?
         .unwrap_or_else(|| s.dojo_id.clone());
-    let mut conn = state.db.acquire().await.map_err(internal_error)?;
-    let q = store::ask_question(&mut conn, &s.id, s.session_type)
-        .await
-        .map_err(internal_error)?;
-    Ok((s, dojo, q))
+    Ok((s, dojo))
 }
 
 /// `GET /api/sessions/{session_id}/write`: `{"ok": true, "session_id", "local_date",
-/// "dojo", "session_type", "prompt_key", "question", "reflection", "intention"}`
-/// (entries are `""` when absent).
+/// "dojo", "session_type", "instructor", "reflection", "intention"}`
+/// (`instructor` and entries are `""` when absent).
 pub async fn get_write(access: ApiSessionAccess, State(state): State<AppState>) -> Response {
-    let (s, dojo, q) = match load(&state, &access.0.session_id).await {
+    let (s, dojo) = match load(&state, &access.0.session_id).await {
         Ok(v) => v,
         Err(r) => return r,
     };
@@ -134,8 +92,7 @@ pub async fn get_write(access: ApiSessionAccess, State(state): State<AppState>) 
         "local_date": s.local_date.to_string(),
         "dojo": dojo,
         "session_type": s.session_type.as_str(),
-        "prompt_key": q.key,
-        "question": q.text,
+        "instructor": s.instructor.unwrap_or_default(),
         "reflection": reflection,
         "intention": intention,
     }))
@@ -149,11 +106,14 @@ pub struct WriteBody {
     reflection: String,
     #[serde(default)]
     intention: String,
+    #[serde(default)]
+    instructor: String,
 }
 
-/// `POST /api/sessions/{session_id}/write` with `{"reflection", "intention"}`: one
-/// `reflection` (with the session's `prompt_key`) and one `intention` entry per
-/// session. Saving again updates them; an empty field soft-deletes. `{"ok": true}`.
+/// `POST /api/sessions/{session_id}/write` with `{"reflection", "intention",
+/// "instructor"}`: one `reflection` and one `intention` entry per session, and the
+/// session's instructor. Saving again updates them; an empty entry soft-deletes, an
+/// empty instructor clears. `{"ok": true}`.
 pub async fn post_write(
     access: ApiSessionAccess,
     State(state): State<AppState>,
@@ -162,25 +122,26 @@ pub async fn post_write(
     let Ok(form) = serde_json::from_slice::<WriteBody>(&body) else {
         return error(StatusCode::BAD_REQUEST, "bad request");
     };
-    if form.reflection.len() > MAX_FIELD_BYTES || form.intention.len() > MAX_FIELD_BYTES {
+    if form.reflection.len() > MAX_FIELD_BYTES
+        || form.intention.len() > MAX_FIELD_BYTES
+        || form.instructor.len() > MAX_FIELD_BYTES
+    {
         return error(StatusCode::PAYLOAD_TOO_LARGE, "payload too large");
     }
-    let (s, _, q) = match load(&state, &access.0.session_id).await {
+    let (s, _) = match load(&state, &access.0.session_id).await {
         Ok(v) => v,
         Err(r) => return r,
     };
     let (reflection, intention) = (form.reflection.trim(), form.intention.trim());
+    let instructor = form.instructor.trim();
     let result = async {
         let mut tx = state.db.begin_with("BEGIN IMMEDIATE").await?;
-        store::set_session_entry(
-            &mut tx,
-            &s.id,
-            EntryKind::Reflection,
-            Some(q.key),
-            reflection,
-        )
-        .await?;
-        store::set_session_entry(&mut tx, &s.id, EntryKind::Intention, None, intention).await?;
+        store::set_session_entry(&mut tx, &s.id, EntryKind::Reflection, reflection).await?;
+        store::set_session_entry(&mut tx, &s.id, EntryKind::Intention, intention).await?;
+        if instructor != s.instructor.as_deref().unwrap_or_default() {
+            let value = (!instructor.is_empty()).then_some(instructor);
+            store::set_instructor(&mut *tx, &s.id, value).await?;
+        }
         tx.commit().await
     }
     .await;

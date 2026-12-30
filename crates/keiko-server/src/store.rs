@@ -1,22 +1,17 @@
-//! Queries on the DESIGN §6 tables: dōjō, sessions, entries, the question asked at Leave,
-//! and ranks, memberships, organizations and requirements.
+//! Queries on the DESIGN §6 tables: dōjō, sessions, entries,
+//! ranks, memberships, organizations and requirements.
 
 use jiff::Timestamp;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use keiko_core::sync::HOME_DOJO_ID;
-use keiko_core::{
-    EntryKind, Membership, QUESTIONS, Question, RANKS, Rank, Requirement, SessionType, Source,
-    pick_question,
-};
+use keiko_core::{EntryKind, Membership, RANKS, Rank, Requirement, SessionType, Source};
 use sqlx::{SqliteConnection, SqliteExecutor, SqlitePool};
 
 use crate::rfc3339;
 
 /// The single user, until M2 adds accounts.
 pub const USER_ID: &str = "me";
-/// How many recent prompt keys `pick_question` avoids.
-pub const RECENT_PROMPTS: i64 = 5;
 
 /// The home dōjō's timezone, from an IANA name. Errors if the name is unknown.
 pub fn home_timezone(name: &str) -> Result<TimeZone, jiff::Error> {
@@ -53,6 +48,7 @@ pub struct Session {
     pub id: String,
     pub dojo_id: String,
     pub session_type: SessionType,
+    pub instructor: Option<String>,
     pub local_date: Date,
     pub source: Source,
     pub started_at: Option<Timestamp>,
@@ -67,13 +63,14 @@ type SessionRow = (
     String,
     Option<String>,
     Option<String>,
+    Option<String>,
 );
 
 /// A static `SELECT` of `SessionRow` columns from `sessions`, followed by `$tail`.
 macro_rules! select_sessions {
     ($tail:literal) => {
         concat!(
-            "SELECT id, dojo_id, type, local_date, source, started_at, ended_at FROM sessions ",
+            "SELECT id, dojo_id, type, local_date, source, started_at, ended_at, instructor FROM sessions ",
             $tail
         )
     };
@@ -94,6 +91,7 @@ fn session_from_row(r: SessionRow) -> Result<Session, sqlx::Error> {
         source: decode(&r.4)?,
         started_at: r.5.as_deref().map(decode).transpose()?,
         ended_at: r.6.as_deref().map(decode).transpose()?,
+        instructor: r.7,
         id: r.0,
         dojo_id: r.1,
     })
@@ -197,6 +195,21 @@ pub async fn set_ended_at(
     Ok(())
 }
 
+/// Set (or clear) a session's `instructor`, and `updated_at` to now.
+pub async fn set_instructor(
+    db: impl SqliteExecutor<'_>,
+    id: &str,
+    instructor: Option<&str>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("UPDATE sessions SET instructor = ?, updated_at = ? WHERE id = ?")
+        .bind(instructor)
+        .bind(crate::now_rfc3339())
+        .bind(id)
+        .execute(db)
+        .await?;
+    Ok(())
+}
+
 /// Body of the most recent non-deleted `intention` entry not on a deleted session.
 pub async fn latest_intention(db: impl SqliteExecutor<'_>) -> Result<Option<String>, sqlx::Error> {
     sqlx::query_scalar(
@@ -242,7 +255,6 @@ pub async fn set_session_entry(
     conn: &mut SqliteConnection,
     session_id: &str,
     kind: EntryKind,
-    prompt_key: Option<&str>,
     body: &str,
 ) -> Result<(), sqlx::Error> {
     let now = crate::now_rfc3339();
@@ -266,11 +278,10 @@ pub async fn set_session_entry(
         }
         (Some(id), false) => {
             sqlx::query(
-                "UPDATE entries SET body = ?, prompt_key = ?, deleted = 0, updated_at = ? \
+                "UPDATE entries SET body = ?, deleted = 0, updated_at = ? \
                  WHERE id = ?",
             )
             .bind(body)
-            .bind(prompt_key)
             .bind(&now)
             .bind(id)
             .execute(&mut *conn)
@@ -278,12 +289,11 @@ pub async fn set_session_entry(
         }
         (None, false) => {
             sqlx::query(
-                "INSERT INTO entries (id, session_id, prompt_key, kind, body, created_at, updated_at) \
-                 VALUES (?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO entries (id, session_id, kind, body, created_at, updated_at) \
+                 VALUES (?, ?, ?, ?, ?, ?)",
             )
             .bind(uuid::Uuid::now_v7().to_string())
             .bind(session_id)
-            .bind(prompt_key)
             .bind(kind.as_str())
             .bind(body)
             .bind(&now)
@@ -293,57 +303,6 @@ pub async fn set_session_entry(
         }
     }
     Ok(())
-}
-
-/// The question in the pool with this key.
-pub fn question(key: &str) -> Option<&'static Question> {
-    QUESTIONS.iter().find(|q| q.key == key)
-}
-
-/// The question asked at Leave for this session, if any.
-pub async fn session_prompt(
-    db: impl SqliteExecutor<'_>,
-    session_id: &str,
-) -> Result<Option<&'static Question>, sqlx::Error> {
-    let key: Option<String> =
-        sqlx::query_scalar("SELECT prompt_key FROM session_prompts WHERE session_id = ?")
-            .bind(session_id)
-            .fetch_optional(db)
-            .await?;
-    Ok(key.as_deref().and_then(question))
-}
-
-/// The session's question: the one already asked, or a new pick (avoiding the last
-/// `RECENT_PROMPTS` asked) stored in `session_prompts`.
-pub async fn ask_question(
-    conn: &mut SqliteConnection,
-    session_id: &str,
-    session_type: SessionType,
-) -> Result<&'static Question, sqlx::Error> {
-    if let Some(q) = session_prompt(&mut *conn, session_id).await?
-        && q.session_type == session_type
-    {
-        return Ok(q);
-    }
-    let recent: Vec<String> = sqlx::query_scalar(
-        "SELECT prompt_key FROM session_prompts ORDER BY asked_at DESC, rowid DESC LIMIT ?",
-    )
-    .bind(RECENT_PROMPTS)
-    .fetch_all(&mut *conn)
-    .await?;
-    let recent: Vec<&str> = recent.iter().map(String::as_str).collect();
-    let q = pick_question(session_type, &recent);
-    sqlx::query(
-        "INSERT INTO session_prompts (session_id, prompt_key, asked_at) VALUES (?, ?, ?) \
-         ON CONFLICT (session_id) DO UPDATE SET prompt_key = excluded.prompt_key, \
-         asked_at = excluded.asked_at",
-    )
-    .bind(session_id)
-    .bind(q.key)
-    .bind(crate::now_rfc3339())
-    .execute(&mut *conn)
-    .await?;
-    Ok(q)
 }
 
 /// An `organizations` row.
@@ -617,13 +576,5 @@ mod tests {
         assert_eq!(tz.iana_name(), Some("America/Los_Angeles"));
         assert!(home_timezone("Not/A_Zone").is_err());
         assert!(home_timezone("").is_err());
-    }
-
-    #[test]
-    fn every_question_resolves() {
-        for q in QUESTIONS {
-            assert_eq!(question(q.key), Some(q));
-        }
-        assert_eq!(question("nope"), None);
     }
 }

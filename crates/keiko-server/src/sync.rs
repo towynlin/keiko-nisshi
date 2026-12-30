@@ -342,16 +342,7 @@ type SessionSql = (
     String,
     bool,
 );
-type EntrySql = (
-    String,
-    Option<String>,
-    Option<String>,
-    String,
-    String,
-    String,
-    String,
-    bool,
-);
+type EntrySql = (String, Option<String>, String, String, String, String, bool);
 type RankSql = (
     String,
     String,
@@ -445,7 +436,7 @@ pub async fn load(
         })
         .transpose()?,
         Table::Entries => sqlx::query_as::<_, EntrySql>(
-            "SELECT id, session_id, prompt_key, kind, body, created_at, updated_at, deleted \
+            "SELECT id, session_id, kind, body, created_at, updated_at, deleted \
              FROM entries WHERE id = ?",
         )
         .bind(id)
@@ -453,14 +444,13 @@ pub async fn load(
         .await?
         .map(|r| {
             Ok::<_, sqlx::Error>(Change::Entries(EntryRow {
-                kind: decode(&r.3)?,
+                kind: decode(&r.2)?,
                 id: r.0,
                 session_id: r.1,
-                prompt_key: r.2,
-                body: r.4,
-                created_at: r.5,
-                updated_at: r.6,
-                deleted: r.7,
+                body: r.3,
+                created_at: r.4,
+                updated_at: r.5,
+                deleted: r.6,
             }))
         })
         .transpose()?,
@@ -583,16 +573,15 @@ async fn upsert(conn: &mut SqliteConnection, c: &Change) -> Result<(), sqlx::Err
         Change::Entries(r) => {
             sqlx::query(
                 "INSERT INTO entries \
-                 (id, session_id, prompt_key, kind, body, created_at, updated_at, deleted) \
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?) \
+                 (id, session_id, kind, body, created_at, updated_at, deleted) \
+                 VALUES (?, ?, ?, ?, ?, ?, ?) \
                  ON CONFLICT (id) DO UPDATE SET session_id = excluded.session_id, \
-                 prompt_key = excluded.prompt_key, kind = excluded.kind, body = excluded.body, \
+                 kind = excluded.kind, body = excluded.body, \
                  created_at = excluded.created_at, updated_at = excluded.updated_at, \
                  deleted = excluded.deleted",
             )
             .bind(&r.id)
             .bind(&r.session_id)
-            .bind(&r.prompt_key)
             .bind(r.kind.as_str())
             .bind(&r.body)
             .bind(&r.created_at)

@@ -68,14 +68,13 @@ async function notify() {
     if (resp.ok) {
       const { notice } = await resp.json();
       if (notice) {
-        body = notice.question ?? body;
         url = `/app/write/${encodeURIComponent(notice.session_id)}`;
       } else {
         body = "Notifications work.";
       }
     }
   } catch {
-    // Offline or slow: the generic question, opening Home.
+    // Offline or slow: open Home.
   }
   await self.registration.showNotification("稽古日誌", {
     body,

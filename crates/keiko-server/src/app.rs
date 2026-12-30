@@ -21,7 +21,7 @@ use subtle::ConstantTimeEq;
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use keiko_core::sync::HOME_DOJO_ID;
-use keiko_core::{CheckinEvent, LastSession, Question, SessionAction, SessionType, session_action};
+use keiko_core::{CheckinEvent, LastSession, SessionAction, SessionType, session_action};
 
 use crate::auth::{self, LinkKey};
 use crate::push::{self, Pusher};
@@ -102,7 +102,6 @@ pub fn router(state: AppState) -> Router {
             post(sync::sync).layer(DefaultBodyLimit::max(sync::MAX_SYNC_BYTES)),
         )
         .route("/", get(|| async { Redirect::to("/app/") }))
-        .route("/api/prompts", get(write::prompts))
         .route(
             "/api/sessions/{session_id}/write",
             get(write::get_write)
@@ -252,7 +251,7 @@ async fn checkin(
             .into();
             json["intention"] = intention.into();
         }
-        ReplyKind::Leave { question } => {
+        ReplyKind::Leave => {
             if let Some(sid) = &reply.session_id {
                 json["write_url"] = format!(
                     "{}/app/write/{sid}?{}",
@@ -261,9 +260,7 @@ async fn checkin(
                 )
                 .into();
             }
-            json["prompt_key"] = question.key.into();
-            json["question"] = question.text.into();
-            json["message"] = question.text.into();
+            json["message"] = "How did class go?".into();
         }
     }
     Json(json).into_response()
@@ -290,7 +287,7 @@ struct Reply {
 enum ReplyKind {
     Logged,
     Arrive { intention: Option<String> },
-    Leave { question: &'static Question },
+    Leave,
 }
 
 /// Log the raw event, then apply it to the home dōjō's sessions, in one transaction.
@@ -374,13 +371,7 @@ async fn record_checkin(state: &AppState, raw: &RawCheckin<'_>) -> Result<Reply,
         }
         CheckinEvent::Leave => {
             push::schedule(&mut tx, &session_id, at).await?;
-            let session_type = last
-                .as_ref()
-                .filter(|s| s.id == session_id)
-                .map_or(SessionType::Class, |s| s.session_type);
-            ReplyKind::Leave {
-                question: store::ask_question(&mut tx, &session_id, session_type).await?,
-            }
+            ReplyKind::Leave
         }
     };
     tx.commit().await?;
