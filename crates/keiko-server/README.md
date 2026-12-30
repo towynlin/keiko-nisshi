@@ -102,15 +102,15 @@ fly secrets set --stage \
   DOMAIN=checkin.example.com \
   HOME_DOJO_NAME='Home dōjō' HOME_DOJO_TZ=America/Los_Angeles \
   ACME_CONTACT=you@example.com
-fly deploy
+scripts/deploy.sh                      # fly deploy, image tagged with git describe
 fly logs                               # look for an "acme" log line with event DeployedNewCert
 ```
 
-`--stage` defers the restart to `fly deploy`. The server refuses to start if a required variable is missing or malformed, so stage them all before deploying. Rotating `LINK_KEY` invalidates outstanding write links.
+`--stage` defers the restart to the deploy. The server refuses to start if a required variable is missing or malformed, so stage them all before deploying. Rotating `LINK_KEY` invalidates outstanding write links.
 
 Then set up the Shortcuts and sign in once: [`shortcuts/README.md`](../../shortcuts/README.md).
 
-After staging issuance works, set `ACME_PROD = "true"` in `fly.toml` and run `fly deploy` again. The cache on the volume keeps restarts from re-issuing.
+After staging issuance works, set `ACME_PROD = "true"` in `fly.toml` and run `scripts/deploy.sh` again. The cache on the volume keeps restarts from re-issuing.
 
 **If staging validation fails.** Not needed so far: on 2026-12-16 staging and production both issued with the server PQ-only. If validation fails because the Let's Encrypt validator doesn't offer `X25519MLKEM768`, the logs show a `handshake failed` line with `alpn: "acme-tls/1"` and its `offered_groups`. Set `ACME_CHALLENGE_ALLOW_CLASSICAL = "true"` and redeploy. With it, only handshakes whose ALPN is exactly `acme-tls/1` may use `X25519`; the server closes them right after the handshake, so they carry no user data.
 
