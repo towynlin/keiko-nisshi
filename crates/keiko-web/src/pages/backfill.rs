@@ -16,10 +16,15 @@ const MAX_PER_DATE: u32 = 10;
 #[component]
 pub fn Backfill() -> impl IntoView {
     view! {
-        <h1>"Backfill"</h1>
-        <p class="meta">"Practice from before you used the app. " <a href="/app/ranks">"Ranks"</a></p>
-        <Offset/>
-        <Dated/>
+        <header class="band">
+            <h1>"Backfill"</h1>
+            <p class="meta">"Practice from before you used the app."</p>
+        </header>
+        <div class="page">
+            <Offset/>
+            <Dated/>
+            <p class="meta"><a href="/app/ranks">"Ranks"</a></p>
+        </div>
     }
 }
 
@@ -191,7 +196,7 @@ fn Dated() -> impl IntoView {
                 "Date "
                 <input type="date" bind:value=pick/>
                 " "
-                <button type="button" on:click=move |_| add_date()>"Add date"</button>
+                <button type="button" class="quiet" on:click=move |_| add_date()>"Add date"</button>
             </label>
             <ul class="chips">
                 {move || dates.get().into_iter().map(|d| {

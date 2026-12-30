@@ -93,11 +93,13 @@ pub fn Notifications() -> impl IntoView {
     };
 
     view! {
-        <h1>"Notifications"</h1>
+        <header class="band"><h1>"Notifications"</h1></header>
+        <div class="page">
         <p>"One reminder, 30 minutes after you leave the dōjō. None if you've already written."</p>
         {controls}
         {move || status.get().map(|(ok, m)| view! {
             <p class=if ok { "" } else { "warn" }>{m}</p>
         })}
+        </div>
     }
 }

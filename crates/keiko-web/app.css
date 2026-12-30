@@ -1,31 +1,111 @@
-body{font:1.0625rem/1.5 system-ui,sans-serif;max-width:36rem;margin:0 auto;padding:1rem;padding-top:max(1rem,env(safe-area-inset-top))}
-.meta{color:#555}
-.term-toggle{font:inherit;color:inherit;background:none;border:0;padding:0;border-bottom:1px dotted currentColor;cursor:pointer}
-.term-gloss{color:#555}
-rt{font-size:.6em}
-.search input{font:inherit;width:100%;box-sizing:border-box;margin:.25rem 0 1rem}
-.glossary dt{font-weight:600;margin-top:.75rem}
-.glossary dd{margin:0}
-.top{display:flex;flex-wrap:wrap;gap:.25rem 1rem;align-items:baseline;justify-content:space-between;border-bottom:1px solid #ddd;padding-bottom:.5rem}
-.nav{display:flex;flex-wrap:wrap;gap:.25rem .75rem}
-.nav a{color:inherit}
-.sync{color:#555;font-size:.9rem;text-align:right}
-.warn{color:#8a3b00}
+/* Aizome 藍染 (docs/adr/0006-visual-design.md). keiko-server also serves this as /style.css. */
+:root{
+  --indigo:#1b2a56;--faded:#4a5f8c;--dye:#c6dbe6;--cotton:#f2f6f9;--thread:#fff;--rust:#9a3412;--unsewn:#5b6fa3;
+  /* Kaisei Tokumin has no macrons (ō, ū), so it only ever sets Japanese. */
+  --sans:'IBM Plex Sans',system-ui,sans-serif;
+  --serif:'Source Serif 4','Kaisei Tokumin',Georgia,serif;
+  --japanese:'Kaisei Tokumin','Hiragino Mincho ProN','Noto Serif JP',serif;
+  /* Full-bleed colour, content in a 33rem column. */
+  --side:max(1.5rem,calc(50% - 16.5rem));
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{margin:0;min-height:100dvh;font:1.0625rem/1.5 var(--sans);color:var(--indigo);background:var(--cotton);padding-bottom:calc(5rem + env(safe-area-inset-bottom))}
+a{color:inherit;text-underline-offset:.15em}
+a:hover{color:var(--faded)}
+:focus-visible{outline:3px solid var(--faded);outline-offset:2px}
+h1,h2,h3{font-family:var(--serif);font-weight:500;line-height:1.3;margin:0}
+h2{font-size:1.375rem;margin:2rem 0 .5rem}
+h3{font-size:1.125rem;margin:1.5rem 0 .5rem}
+p{margin:.75rem 0}
+.meta,.term-gloss{color:var(--faded)}
+.warn{color:var(--rust)}
+.visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+[lang=ja]{font-family:var(--japanese);font-weight:500}
+rt{font-size:.5em}
+
+/* Indigo: the top bar runs into each page's header band. */
+.top,.band{background:var(--indigo);color:var(--thread);padding-inline:var(--side)}
+.top{display:flex;flex-wrap:wrap;gap:.25rem 1rem;align-items:center;justify-content:space-between;padding-top:max(.75rem,env(safe-area-inset-top))}
+.wordmark{display:flex;align-items:center;min-height:2.75rem;font-size:1.375rem;letter-spacing:.08em;text-decoration:none}
+.band{padding-block:.5rem 1.375rem}
+.band h1{font-size:1.75rem;text-wrap:balance}
+.band p{margin:.25rem 0}
+:is(.top,.band) a:hover{color:var(--dye)}
+:is(.top,.band) :is(.meta,.term-gloss),.sync{color:var(--dye)}
+:is(.top,.band) .warn{color:#ffcbb5}
+:is(.top,.band) :focus-visible{outline-color:var(--dye)}
+.sync{font-size:.9rem;text-align:right}
 .sync p,.sync details{margin:.25rem 0;text-align:left}
-.link{font:inherit;color:inherit;background:none;border:0;padding:0;text-decoration:underline;cursor:pointer}
-.card{border:1px solid #ddd;border-radius:.5rem;padding:.25rem 1rem;margin:1rem 0}
-.card h2{margin:.5rem 0 .25rem}
-.card p{margin:.25rem 0}
-.rows{list-style:none;padding:0}
-.rows li{padding:.5rem 0;border-bottom:1px solid #eee}
-.form label{display:block;margin:.5rem 0}
-.form input,.form select,.form button{font:inherit}
-.form input[type=text]{width:100%;box-sizing:border-box}
-.chips{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:.25rem .75rem}
-.form fieldset{border:1px solid #ddd;border-radius:.5rem;margin:.5rem 0}
-.form label.inline{display:inline-block;margin:.25rem 1rem .25rem 0}
-.write textarea,.write input,.write button{font:inherit;box-sizing:border-box;width:100%}
-.write textarea,.write input{display:block;margin:.25rem 0 1rem}
-.write textarea.small{min-height:3.5rem}
-.write button{padding:.6rem}
-.button{display:inline-block;padding:.5rem 1rem;border:1px solid currentColor;border-radius:.5rem;text-decoration:none;color:inherit}
+.page{padding:1.25rem var(--side)}
+.page>:first-child{margin-top:0}
+
+.progress{color:var(--dye);font-size:.9375rem}
+h1:not(.visually-hidden)+.progress{margin-top:1rem}
+.progress h2{color:var(--thread);font-size:1.375rem;margin:.75rem 0 .5rem;line-height:1}
+.progress strong{font-size:3.25rem;font-weight:700}
+.stitches{display:block;width:100%;fill:none;stroke-linecap:round}
+.stitches .open{stroke:var(--unsewn);stroke-width:1.4}
+.stitches .sewn{stroke:var(--thread);stroke-width:2.6}
+
+.nav{position:fixed;inset:auto 0 0;z-index:1;display:flex;padding:.25rem max(.75rem,calc(50% - 16.5rem)) calc(.5rem + env(safe-area-inset-bottom));background:var(--thread);border-top:2px dashed var(--dye)}
+.nav a{flex:1;display:flex;align-items:center;justify-content:center;min-height:3rem;font-size:.9375rem;font-weight:500;color:var(--faded);text-decoration:none}
+.nav a[aria-current]{color:var(--indigo);font-weight:700}
+
+.intention h2{font:inherit;font-size:.9375rem;color:var(--faded);margin:0}
+.intention p{font:500 1.3125rem/1.4 var(--serif);margin:0 0 1rem;overflow-wrap:anywhere}
+
+.rows{list-style:none;margin:.75rem 0;padding:0}
+.rows li{padding:.75rem 0;border-bottom:1px solid var(--dye)}
+.session{display:flex;gap:.875rem;align-items:baseline}
+.session time{flex:none;min-width:3.75rem;font-weight:700;font-variant-numeric:tabular-nums}
+.session>span{flex:1;min-width:0}
+.session .meta{font-size:.9375rem}
+.session>a{padding:.75rem 0;margin:-.75rem 0;font-weight:500}
+.links{display:flex;gap:1.5rem}
+.links a{padding:.625rem 0}
+
+/* Buttons are indigo unless .quiet; .link and .term-toggle are text. */
+button,.button{font:inherit;font-weight:700;min-height:3rem;padding:.5rem 1.5rem;border:0;border-radius:4px;background:var(--indigo);color:var(--thread);cursor:pointer}
+button:hover{background:var(--faded)}
+.quiet,.button{background:var(--dye);color:var(--indigo)}
+.quiet:hover,.button:hover{background:#b1ccda;color:var(--indigo)}
+button:disabled{background:#dfe7ee;color:#5a6a8c;cursor:default}
+.button{display:flex;align-items:center;justify-content:center;text-decoration:none}
+.link,.term-toggle{min-height:0;padding:0;border-radius:0;background:none;color:inherit;font-weight:inherit;text-align:inherit}
+.link{padding:.5rem 0;margin-right:1rem;text-decoration:underline;text-underline-offset:.15em}
+.link:hover,.term-toggle:hover{background:none;color:var(--faded)}
+.link:disabled{background:none}
+:is(.top,.band) :is(.link,.term-toggle):hover{color:var(--thread)}
+.term-toggle{line-height:1.2;border-bottom:1px dotted currentColor}
+
+input,select,textarea{font:inherit;font-weight:400;color:inherit}
+input:not([type=radio]),select,textarea{display:block;width:100%;min-width:0;min-height:3rem;margin:.375rem 0 0;padding:.625rem .875rem;border:1px solid var(--faded);border-radius:4px;background-color:var(--thread);color:var(--indigo)}
+input[type=date]{-webkit-appearance:none;appearance:none}
+input[type=radio]{width:1.25rem;height:1.25rem;margin:0 .25rem 0 0;vertical-align:-.2em;accent-color:var(--indigo)}
+textarea{resize:vertical;line-height:1.6}
+::placeholder{color:var(--faded);opacity:1}
+.form label,.write label{display:block;font-weight:700}
+.form label{margin:1rem 0}
+.form label>button.quiet{margin-top:.625rem}
+.form>button,.form p>button[type=submit],.write button{width:100%}
+.form fieldset{margin:1rem 0;padding:.25rem 1rem .5rem;border:2px dashed var(--dye);border-radius:4px;min-width:0}
+.form legend{font-weight:700;padding:0 .375rem;margin-left:-.375rem}
+.form label.inline{margin:0;padding:.5rem 0;font-weight:400}
+.write :is(textarea,input){margin-bottom:1.125rem}
+.write textarea.small{min-height:5.25rem;border:2px dashed var(--faded);font:500 1.1875rem/1.4 var(--serif)}
+.chips{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:.25rem 1rem}
+.chips .link{padding:.5rem;margin:0;text-decoration:none}
+
+.search{display:block;margin-top:.75rem;font-size:.9375rem;color:var(--dye)}
+.search input{font-size:1.0625rem}
+.glossary{margin:0}
+.entry{display:grid;grid-template-columns:7.5rem 1fr;column-gap:1rem;padding:.8rem 0;border-bottom:2px dashed var(--dye)}
+.entry dt{display:contents}
+.entry [lang=ja]{grid-row:1/span 2;font-size:1.6875rem;line-height:1.5}
+.entry .romaji{font-weight:700;font-size:1.125rem}
+.entry dd{grid-column:2;margin:0;color:var(--faded);font-size:1rem;line-height:1.4}
+.entry.long{grid-template-columns:1fr}
+.entry.long [lang=ja]{grid-row:auto;font-size:1.375rem;justify-self:start}
+.entry.long dd{grid-column:1}

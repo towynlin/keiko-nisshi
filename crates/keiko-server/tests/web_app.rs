@@ -74,6 +74,7 @@ async fn assets_have_content_types() {
         content_type("manifest.webmanifest"),
         "application/manifest+json"
     );
+    assert_eq!(content_type("x.woff2"), "font/woff2");
     let s = start(AcmeChallenge::Disabled).await;
     for (path, bytes) in ASSETS {
         let (status, headers) = head(&s, &format!("/app/{path}")).await;
@@ -97,6 +98,28 @@ async fn assets_have_content_types() {
     for (path, _) in ASSETS.iter().filter(|(p, _)| p.ends_with(".wasm")) {
         assert_eq!(content_type(path), "application/wasm");
         let (_, headers) = head(&s, &format!("/app/{path}")).await;
+        assert_eq!(
+            header(&headers, "cache-control"),
+            Some("public, max-age=31536000, immutable")
+        );
+    }
+}
+
+/// `/style.css` and the app share `fonts.css`; every font it names is embedded and cached forever.
+#[tokio::test]
+async fn fonts_are_embedded_and_immutable() {
+    let s = start(AcmeChallenge::Disabled).await;
+    let (status, _, css) = get(&s, "/style.css", "").await;
+    assert_eq!(status, 200);
+    let fonts: Vec<&str> = css
+        .split("url(")
+        .skip(1)
+        .map(|u| u.split(')').next().unwrap())
+        .collect();
+    assert!(!fonts.is_empty());
+    for path in fonts {
+        let (status, headers) = head(&s, path).await;
+        assert_eq!(status, 200, "{path}: run scripts/build-fonts.sh");
         assert_eq!(
             header(&headers, "cache-control"),
             Some("public, max-age=31536000, immutable")

@@ -68,7 +68,8 @@ pub fn Organization() -> impl IntoView {
     };
 
     view! {
-        <h1>"Organization"</h1>
+        <header class="band"><h1>"Organization"</h1></header>
+        <div class="page">
         <p>
             {move || match current.get() {
                 Some(m) => format!("Current: {} since {}.", name(&m.org_id), m.joined_on),
@@ -106,5 +107,6 @@ pub fn Organization() -> impl IntoView {
             }).collect_view()}
         </ul>
         <p class="meta"><a href="/app/ranks">"Ranks"</a></p>
+        </div>
     }
 }

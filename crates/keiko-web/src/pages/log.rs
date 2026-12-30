@@ -214,7 +214,8 @@ pub fn Log() -> impl IntoView {
     };
 
     view! {
-        <h1>"Log practice"</h1>
+        <header class="band"><h1>"Log practice"</h1></header>
+        <div class="page">
         <form class="form" on:submit=save>
             <label>"Date " <input type="date" bind:value=date required/></label>
             <fieldset>
@@ -302,5 +303,6 @@ pub fn Log() -> impl IntoView {
                 {ok.then(|| view! { <p><a href="/app/">"Home"</a></p> })}
             })}
         </form>
+        </div>
     }
 }

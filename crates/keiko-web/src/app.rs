@@ -4,6 +4,7 @@ use leptos::prelude::*;
 use leptos_router::components::{Route, Router, Routes};
 use leptos_router::path;
 
+use crate::components::nav::Nav;
 use crate::components::sync_status::SyncStatus;
 use crate::pages;
 use crate::push;
@@ -18,13 +19,7 @@ pub fn App() -> impl IntoView {
     view! {
         <Router base="/app">
             <header class="top">
-                <nav class="nav">
-                    <a href="/app/">"Home"</a>
-                    <a href="/app/log">"Log"</a>
-                    <a href="/app/ranks">"Ranks"</a>
-                    <a href="/app/glossary">"Glossary"</a>
-                    <a href="/passkeys" rel="external">"Passkeys"</a>
-                </nav>
+                <a class="wordmark" href="/app/" lang="ja" aria-label="稽古日誌, home">"稽古日誌"</a>
                 <SyncStatus/>
             </header>
             <main>
@@ -39,6 +34,7 @@ pub fn App() -> impl IntoView {
                     <Route path=path!("/settings/notifications") view=pages::notifications::Notifications/>
                 </Routes>
             </main>
+            <Nav/>
         </Router>
     }
 }

@@ -8,6 +8,7 @@ use leptos::prelude::*;
 
 use crate::components::progress::ProgressCard;
 use crate::components::term::{Term, session_type_key};
+use crate::dates;
 use crate::store::use_store;
 
 /// How many recent sessions to list.
@@ -54,6 +55,7 @@ pub fn Home() -> impl IntoView {
             .or_insert_with(|| "Home dōjō".into());
         m
     });
+    let today = Memo::new(move |_| dates::today(&store.list::<DojoRow>()));
     let events = Memo::new(move |_| {
         store
             .list::<EventRow>()
@@ -62,13 +64,16 @@ pub fn Home() -> impl IntoView {
             .collect::<HashMap<String, String>>()
     });
     view! {
-        <h1>"稽古日誌"</h1>
-        <ProgressCard/>
+        <header class="band">
+            <h1 class="visually-hidden">"Home"</h1>
+            <ProgressCard/>
+        </header>
+        <div class="page">
         {move || intention.get().map(|i| view! {
-            <section class="card"><p>"Next time: " {i}</p></section>
+            <section class="intention"><h2>"Next time"</h2><p>{i}</p></section>
         })}
         <p><a class="button" href="/app/log">"Log practice"</a></p>
-        <h2>"Recent"</h2>
+        <h2 class="visually-hidden">"Recent"</h2>
         <Show when=move || store.ready() && recent.with(Vec::is_empty)>
             <p class="meta">"No sessions yet."</p>
         </Show>
@@ -78,16 +83,23 @@ pub fn Home() -> impl IntoView {
                 let event = s.event_id.as_ref().and_then(|e| events.with(|m| m.get(e).cloned()));
                 let written = reflected.with(|r| r.contains(&s.id));
                 view! {
-                    <li>
-                        {s.local_date.clone()} " · " <Term key=session_type_key(s.session_type)/>
-                        " · " {dojo}
-                        {event.map(|e| format!(" · {e}"))}
-                        " · " {s.source.as_str()} " · "
+                    <li class="session">
+                        <time datetime=s.local_date.clone()>{dates::short(&s.local_date, today.get())}</time>
+                        <span>
+                            <Term key=session_type_key(s.session_type)/> " "
+                            <span class="meta">
+                                {dojo} {event.map(|e| format!(" · {e}"))} " · " {s.source.as_str()}
+                            </span>
+                        </span>
                         <a href=format!("/app/write/{}", s.id)>{if written { "Edit" } else { "Write" }}</a>
                     </li>
                 }
             }).collect_view()}
         </ul>
-        <p class="meta"><a href="/app/settings/notifications">"Notifications"</a></p>
+        <p class="meta links">
+            <a href="/app/settings/notifications">"Notifications"</a>
+            <a href="/passkeys" rel="external">"Passkeys"</a>
+        </p>
+        </div>
     }
 }

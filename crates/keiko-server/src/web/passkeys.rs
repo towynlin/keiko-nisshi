@@ -337,7 +337,6 @@ async fn passkeys_page(_: User, State(state): State<AppState>) -> Response {
     };
     let day = |t: &str| t.get(..10).unwrap_or(t).to_owned();
     let body = html! {
-        h1 { "Passkeys" }
         @if state.passkey_strict {
             p.meta { "Only ML-DSA (post-quantum) passkeys are accepted." }
         } @else {
@@ -346,7 +345,7 @@ async fn passkeys_page(_: User, State(state): State<AppState>) -> Response {
         @if rows.is_empty() {
             p { "No passkeys yet." }
         }
-        ul {
+        ul.rows {
             @for (id, name, alg, created, used) in &rows {
                 li {
                     (name) " "
@@ -356,13 +355,15 @@ async fn passkeys_page(_: User, State(state): State<AppState>) -> Response {
                         @if let Some(u) = used { ", last used " (day(u)) }
                     }
                     form method="post" action={ "/passkeys/" (id) "/delete" } {
-                        button { "Delete" }
+                        button.link { "Delete" }
                     }
                 }
             }
         }
-        label { "Name " input #passkey-name type="text" maxlength=(MAX_NAME_CHARS) placeholder="Passkey"; }
-        button #passkey-register type="button" { "Register a passkey" }
+        div.form {
+            label { "Name " input #passkey-name type="text" maxlength=(MAX_NAME_CHARS) placeholder="Passkey"; }
+            button #passkey-register type="button" { "Register a passkey" }
+        }
         p #passkey-status .meta {}
         p { a href="/app/" { "Home" } }
         script src="/passkeys.js" defer {}
