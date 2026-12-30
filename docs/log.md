@@ -1,5 +1,8 @@
 # Directory Update Log
 
+## 2026-12-30
+* **Update**: [Deploy playbook](playbooks/deploy-fly.md): `scripts/deploy.sh` tags the Fly image with `git describe`.
+
 ## 2026-12-23
 * **Update**: [ADR 0005](adr/0005-web-push.md): undelivered pushes are retried until 6 hours late, and the idle exit waits for handshakes and for the phone to fetch the question. Devices re-register a subscription the browser replaced or dropped, or made with an old VAPID key.
 
