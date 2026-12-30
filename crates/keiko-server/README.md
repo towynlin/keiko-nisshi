@@ -81,6 +81,30 @@ curl --cacert cert.pem --curves X25519MLKEM768 https://localhost:8443/api/checki
   -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"event":"manual"}'
 ```
 
+### Open it on a phone
+
+The command above only works on the same machine. For a phone on the same Wi-Fi, listen on all interfaces and use the computer's `.local` name in both the certificate and `DOMAIN` (sign-in is refused if `DOMAIN` isn't the address you open). From the repo root, with the web app built (`trunk build --release` in `crates/keiko-web`):
+
+```sh
+HOST=$(hostname -s).local
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 30 \
+  -keyout target/lan-key.pem -out target/lan-cert.pem -subj "/CN=$HOST" \
+  -addext "subjectAltName=DNS:$HOST" -addext extendedKeyUsage=serverAuth
+LOGIN=$(openssl rand -hex 32); echo "https://$HOST:8443/app/  login token: $LOGIN"
+INGEST_TOKEN_SHA256=$(openssl rand -hex 32) \
+LOGIN_TOKEN_SHA256=$(printf %s "$LOGIN" | sha256sum | cut -d' ' -f1) \
+LINK_KEY=$(openssl rand -hex 32) DOMAIN="$HOST:8443" \
+HOME_DOJO_NAME='Home dōjō' HOME_DOJO_TZ=America/Los_Angeles \
+TLS_CERT_PEM=target/lan-cert.pem TLS_KEY_PEM=target/lan-key.pem \
+DB_PATH=./keiko.db LISTEN_ADDR=0.0.0.0:8443 \
+  cargo run --release
+```
+
+Open the printed URL in Safari (iOS 26 or later, for post-quantum TLS), accept the certificate warning, and sign in with the token. Anyone on the network can reach the sign-in page, so stop the server when done.
+
+- **Can't connect:** check the computer's firewall, that the Wi-Fi isn't a guest network that isolates devices, and any VPN or iCloud Private Relay on the phone.
+- **Offline use and the installed app** probably need the phone to trust the certificate (untested): install `target/lan-cert.pem` (never the key) as a profile, then turn it on in Settings → General → About → Certificate Trust Settings. Remove the profile afterwards: whoever has the key could impersonate sites to that phone.
+
 ## Deploy to Fly
 
 Fly passes raw TCP through on 443 (`handlers = []` in `fly.toml`), so Fly never sees plaintext.
