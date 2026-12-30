@@ -90,7 +90,7 @@ fn WriteFor(id: String, link: String) -> impl IntoView {
         }
     });
     move || match mode.get() {
-        Mode::Wait => view! { <p class="meta">"Loading…"</p> }.into_any(),
+        Mode::Wait => view! { <Message><p class="meta">"Loading…"</p></Message> }.into_any(),
         Mode::Store => view! { <StoreWrite id=id.clone()/> }.into_any(),
         Mode::Link => view! { <LinkWrite id=id.clone() link=link.clone()/> }.into_any(),
         Mode::Missing => {
@@ -101,18 +101,27 @@ fn WriteFor(id: String, link: String) -> impl IntoView {
                 SyncState::SignedOut => "Sign in to see this session.",
                 _ => "Session not found.",
             };
-            view! { <p class="warn">{msg}</p> <p><a href="/app/">"Home"</a></p> }.into_any()
+            view! { <Message><p class="warn">{msg}</p> <p><a href="/app/">"Home"</a></p></Message> }
+                .into_any()
         }
     }
 }
 
-/// `Friday 18 December 2026 · Home dōjō`.
-fn meta(local_date: &str, dojo: &str) -> String {
-    let date = local_date.parse::<jiff::civil::Date>().map_or_else(
+/// `Friday 18 December 2026`.
+fn long_date(local_date: &str) -> String {
+    local_date.parse::<jiff::civil::Date>().map_or_else(
         |_| local_date.to_owned(),
         |d| d.strftime("%A %-d %B %Y").to_string(),
-    );
-    format!("{date} · {dojo}")
+    )
+}
+
+/// A page that has only a message to show.
+#[component]
+fn Message(children: Children) -> impl IntoView {
+    view! {
+        <header class="band"><h1>"Notes"</h1></header>
+        <div class="page">{children()}</div>
+    }
 }
 
 /// The session's entry of `kind`, if any.
@@ -129,7 +138,7 @@ fn StoreWrite(id: String) -> impl IntoView {
     let store = use_store();
     let sid = id.clone();
     let session = Memo::new(move |_| store.get::<SessionRow>(&sid));
-    let dojo = Memo::new(move |_| {
+    let heading = Memo::new(move |_| {
         let s = session.get()?;
         let name = store
             .get::<DojoRow>(&s.dojo_id)
@@ -141,7 +150,7 @@ fn StoreWrite(id: String) -> impl IntoView {
                     s.dojo_id.clone()
                 }
             });
-        Some(meta(&s.local_date, &name))
+        Some((long_date(&s.local_date), name))
     });
     let (refl, intent) = (
         entry(store, &id, EntryKind::Reflection),
@@ -210,18 +219,24 @@ fn StoreWrite(id: String) -> impl IntoView {
     // Saving the instructor changes the session; don't rebuild the form for that.
     let exists = Memo::new(move |_| session.with(Option::is_some));
     move || match exists.get() {
-        false => view! { <p class="warn">"This session was deleted."</p> }.into_any(),
-        true => view! {
+        false => {
+            view! { <Message><p class="warn">"This session was deleted."</p></Message> }.into_any()
+        }
+        true => {
+            let (date, dojo) = heading.get().unwrap_or_default();
+            view! {
             <WriteForm
-                meta=dojo.get().unwrap_or_default()
+                date
+                dojo
                 reflection
                 intention
                 instructor
                 status
                 on_save=save
             />
+            }
+            .into_any()
         }
-        .into_any(),
     }
 }
 
@@ -263,7 +278,7 @@ fn LinkWrite(id: String, link: String) -> impl IntoView {
         });
     });
     view! {
-        <Suspense fallback=|| view! { <p class="meta">"Loading…"</p> }>
+        <Suspense fallback=|| view! { <Message><p class="meta">"Loading…"</p></Message> }>
             {move || page.get().map(|r| match r {
                 Ok(p) => {
                     reflection.set(p.reflection.clone());
@@ -271,7 +286,8 @@ fn LinkWrite(id: String, link: String) -> impl IntoView {
                     instructor.set(p.instructor.clone());
                     view! {
                         <WriteForm
-                            meta=meta(&p.local_date, &p.dojo)
+                            date=long_date(&p.local_date)
+                            dojo=p.dojo.clone()
                             reflection
                             intention
                             instructor
@@ -282,14 +298,16 @@ fn LinkWrite(id: String, link: String) -> impl IntoView {
                     .into_any()
                 }
                 Err(WriteError::Network(_)) => view! {
-                    <p class="warn">"You're offline. Open this link again when you're online."</p>
+                    <Message><p class="warn">"You're offline. Open this link again when you're online."</p></Message>
                 }
                 .into_any(),
                 Err(WriteError::Denied) => view! {
-                    <p class="warn">"This link has expired or isn't valid. " <a href="/login" rel="external">"Sign in"</a> " to write."</p>
+                    <Message>
+                        <p class="warn">"This link has expired or isn't valid. " <a href="/login" rel="external">"Sign in"</a> " to write."</p>
+                    </Message>
                 }
                 .into_any(),
-                Err(e) => view! { <p class="warn">{e.to_string()}</p> }.into_any(),
+                Err(e) => view! { <Message><p class="warn">{e.to_string()}</p></Message> }.into_any(),
             })}
         </Suspense>
     }
@@ -297,7 +315,8 @@ fn LinkWrite(id: String, link: String) -> impl IntoView {
 
 #[component]
 fn WriteForm(
-    meta: String,
+    date: String,
+    dojo: String,
     reflection: RwSignal<String>,
     intention: RwSignal<String>,
     instructor: RwSignal<String>,
@@ -309,9 +328,13 @@ fn WriteForm(
         on_save.run(());
     };
     view! {
-        <p class="meta">{meta}</p>
+        <header class="band">
+            <h1>{date}</h1>
+            <p class="meta">{dojo}</p>
+        </header>
+        <div class="page">
         <form class="write" on:submit=submit>
-            <label for="reflection"><strong>"Notes"</strong></label>
+            <label for="reflection">"Notes"</label>
             <textarea id="reflection" rows="6" bind:value=reflection></textarea>
             <label for="intention">"One thing to work on next time"</label>
             <textarea id="intention" class="small" rows="2" bind:value=intention></textarea>
@@ -326,5 +349,6 @@ fn WriteForm(
             })}
             {ok.then(|| view! { <p><a href="/app/">"Home"</a></p> })}
         })}
+        </div>
     }
 }

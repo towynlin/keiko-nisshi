@@ -5,7 +5,7 @@ use leptos::prelude::*;
 #[component]
 pub fn NotFound() -> impl IntoView {
     view! {
-        <h1>"Not found"</h1>
-        <p><a href="/app/">"Home"</a></p>
+        <header class="band"><h1>"Not found"</h1></header>
+        <div class="page"><p><a href="/app/">"Home"</a></p></div>
     }
 }

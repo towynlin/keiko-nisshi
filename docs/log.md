@@ -1,6 +1,7 @@
 # Directory Update Log
 
 ## 2026-12-30
+* **Creation**: Added [ADR 0006](adr/0006-visual-design.md): the Aizome visual design, progress as sashiko stitches, and self-hosted fonts.
 * **Update**: [Deploy playbook](playbooks/deploy-fly.md): `scripts/fetch-db-copy.sh` downloads a copy of the database, named by UTC time.
 * **Update**: Removed the rotating question pool: every session's field is "Notes" ([DESIGN §2, §4](DESIGN.md#2-product-principles), [ADR 0005](adr/0005-web-push.md)). `session_prompts` and `entries.prompt_key` are dropped. The write page gains an optional instructor.
 * **Update**: [Deploy playbook](playbooks/deploy-fly.md): `scripts/deploy.sh` tags the Fly image with `git describe`.

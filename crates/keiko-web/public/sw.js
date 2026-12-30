@@ -3,8 +3,8 @@
 // app pops up a system alert.
 const CACHE = "keiko-app-v1";
 const SHELL = "/app/";
-// trunk filehash: name-<hex>.ext and name-<hex>_bg.wasm (the hex isn't zero-padded).
-const HASHED = /-[0-9a-f]{12,16}(_bg)?\.[a-z]+$/;
+// trunk filehash: name-<hex>.ext and name-<hex>_bg.wasm (the hex isn't zero-padded). Fonts too.
+const HASHED = /-[0-9a-f]{12,16}(_bg)?\.[a-z0-9]+$/;
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.add(SHELL)).then(() => self.skipWaiting()));

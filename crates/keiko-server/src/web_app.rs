@@ -67,13 +67,16 @@ pub fn content_type(path: &str) -> &'static str {
         Some("webmanifest") => "application/manifest+json",
         Some("json") => "application/json",
         Some("png") => "image/png",
+        Some("woff2") => "font/woff2",
+        Some("txt") => "text/plain; charset=utf-8",
         Some("svg") => "image/svg+xml",
         Some("ico") => "image/x-icon",
         _ => "application/octet-stream",
     }
 }
 
-/// trunk's filehash names: `name-<hex>.ext` and `name-<hex>_bg.wasm`. Same rule as `sw.js`.
+/// trunk's filehash names: `name-<hex>.ext` and `name-<hex>_bg.wasm`. Fonts are named the
+/// same way (`scripts/build-fonts.sh`). Same rule as `sw.js`.
 fn is_hashed(path: &str) -> bool {
     let file = path.rsplit('/').next().unwrap_or(path);
     let Some((stem, _ext)) = file.rsplit_once('.') else {
@@ -107,6 +110,7 @@ mod tests {
         assert!(is_hashed("keiko-web-e26359afef121f4.js"));
         assert!(is_hashed("keiko-web-f8a1c3055c8c30c5_bg.wasm"));
         assert!(is_hashed("app-36f73929ab9f8248.css"));
+        assert!(is_hashed("fonts/kaisei-tokumin-4c0f5e9712899e19.woff2"));
         assert!(!is_hashed("index.html"));
         assert!(!is_hashed("sw.js"));
         assert!(!is_hashed("icons/icon-192.png"));

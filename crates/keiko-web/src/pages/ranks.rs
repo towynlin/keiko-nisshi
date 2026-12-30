@@ -124,8 +124,11 @@ pub fn Ranks() -> impl IntoView {
     };
 
     view! {
-        <h1>"Ranks"</h1>
-        <ProgressCard/>
+        <header class="band">
+            <h1>"Ranks"</h1>
+            <ProgressCard/>
+        </header>
+        <div class="page">
         <p class="meta">
             <a href="/app/backfill">"Backfill"</a> " · "
             <a href="/app/settings/organization">"Organization"</a>
@@ -186,5 +189,6 @@ pub fn Ranks() -> impl IntoView {
             </p>
             {move || error.get().map(|e| view! { <p class="warn">{e}</p> })}
         </form>
+        </div>
     }
 }

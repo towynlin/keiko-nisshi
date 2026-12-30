@@ -1,0 +1,43 @@
+/* Written by scripts/build-fonts.sh. Don't edit. */
+@font-face {
+  font-family: 'IBM Plex Sans';
+  font-style: normal;
+  font-weight: 400 700;
+  font-stretch: 100%;
+  font-display: swap;
+  src: url(/app/fonts/ibm-plex-sans-latin-ext-d160e20920ae4d65.woff2) format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'IBM Plex Sans';
+  font-style: normal;
+  font-weight: 400 700;
+  font-stretch: 100%;
+  font-display: swap;
+  src: url(/app/fonts/ibm-plex-sans-latin-e2291e842cf5af16.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Source Serif 4';
+  font-style: normal;
+  font-weight: 500 700;
+  font-display: swap;
+  src: url(/app/fonts/source-serif-4-latin-ext-d10ccbbd0dc4ebae.woff2) format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Source Serif 4';
+  font-style: normal;
+  font-weight: 500 700;
+  font-display: swap;
+  src: url(/app/fonts/source-serif-4-latin-382475f38242c52d.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Kaisei Tokumin';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url(/app/fonts/kaisei-tokumin-4c0f5e9712899e19.woff2) format('woff2');
+  unicode-range: U+3041-3096, U+3099-309a, U+30a1-30fc, U+4e00, U+4e03, U+4e09-4e0b, U+4e21, U+4e2d, U+4e3b, U+4e71, U+4e8c, U+4e94, U+4f1a, U+4f53, U+5100, U+5148, U+5165, U+516b, U+516d, U+5185, U+51fa, U+5200, U+521d, U+524d, U+5263, U+5341, U+534a, U+53cd, U+53d6-53d7, U+53e4, U+5408, U+5438, U+547c, U+56db, U+56de, U+5730, U+57fa, U+5834, U+5909, U+5927, U+5929, U+5b50, U+5b57, U+5b88, U+5bbf, U+5bd2, U+5be9, U+5c0f, U+5c65, U+5e2b, U+5e2f, U+5e38, U+5ea7, U+5f1f, U+5f53, U+5f8c, U+5fc3, U+60f3, U+624b, U+6253, U+6280, U+6295, U+632f, U+6383, U+63db, U+6559, U+65b9, U+65e5, U+6691, U+66f4, U+6709, U+6728, U+672c, U+6756, U+67fb, U+68da, U+6975, U+69cb, U+6a2a, U+6b63, U+6b66, U+6b8b, U+6bb5, U+6c17, U+6cd5, U+6f14, U+7121, U+7247, U+751f, U+7531, U+7573, U+76f8, U+7701, U+7740, U+77ed, U+7834, U+793c, U+7956, U+795e, U+7a3d, U+7a81, U+7acb, U+7bc4, U+7d1a, U+7fd2, U+8005, U+80a9, U+80f8, U+8155, U+8170, U+819d, U+81ea, U+8349, U+843d, U+884c, U+8868, U+88b4, U+88cf, U+8a8c, U+8af8, U+8b1b, U+8eab, U+8ee2, U+8f29, U+8fd4, U+9006, U+901a, U+9053, U+90e8, U+9577, U+958b, U+9593, U+9664, U+9685, U+96e2, U+9762, U+9858, U+98db, U+9ed9;
+}

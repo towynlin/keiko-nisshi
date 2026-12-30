@@ -5,6 +5,7 @@ use keiko_core::sync::{DojoRow, MembershipRow, RankRow, SessionRow};
 use keiko_core::{CountMode, Progress, SessionType, progress_from_rows};
 use leptos::prelude::*;
 
+use crate::components::stitches::Stitches;
 use crate::components::term::Term;
 use crate::dates;
 use crate::requirements::use_requirements;
@@ -44,12 +45,12 @@ pub fn ProgressCard() -> impl IntoView {
     let progress = use_progress();
     move || {
         if !store.ready() {
-            return view! { <section class="card"><p class="meta">"Loading…"</p></section> }
+            return view! { <section class="progress"><p class="meta">"Loading…"</p></section> }
                 .into_any();
         }
         let Some((rank, p)) = progress.get() else {
             return view! {
-                <section class="card">
+                <section class="progress">
                     <p>"No rank yet. " <a href="/app/ranks">"Add your rank"</a> " to see progress."</p>
                 </section>
             }
@@ -59,9 +60,9 @@ pub fn ProgressCard() -> impl IntoView {
             Some(CountMode::Sessions) => "sessions",
             _ => "days",
         };
-        let headline = match p.target_days {
-            Some(t) => format!("{} / {t} {unit}", p.count.total),
-            None => format!("{} {unit}", p.count.total),
+        let rest = match p.target_days {
+            Some(t) => format!(" / {t} {unit}"),
+            None => format!(" {unit}"),
         };
         let months = p.min_months.map(|m| {
             let met = p
@@ -106,10 +107,11 @@ pub fn ProgressCard() -> impl IntoView {
             }
             (None, None) => ().into_any(),
         };
-        let next = p.next_rank.map(|n| view! { " · toward " <Term key=n/> });
+        let next = p.next_rank.map(|n| view! { ", toward " <Term key=n/> });
         view! {
-            <section class="card">
-                <h2>{headline}</h2>
+            <section class="progress">
+                <Stitches done=p.count.total target=p.target_days unit/>
+                <h2><strong>{p.count.total}</strong>{rest}</h2>
                 <p>{types_line(&p, rank.days_before_app)}</p>
                 {months.map(|m| view! { <p>{m}</p> })}
                 <p><Term key=rank.rank.clone()/> " since " {p.start.to_string()} {next}</p>

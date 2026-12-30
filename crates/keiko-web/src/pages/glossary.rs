@@ -9,23 +9,30 @@ pub fn Glossary() -> impl IntoView {
     let query = RwSignal::new(String::new());
     let hits = move || keiko_core::search(&query.get()).collect::<Vec<_>>();
     view! {
-        <h1>"Glossary"</h1>
-        <p class="meta">"Tap a term like " <Term key="ikkyo"/> " to see its kanji, reading and meaning."</p>
-        <label class="search">
-            "Search "
-            <input type="search" autocomplete="off" bind:value=query/>
-        </label>
+        <header class="band">
+            <h1>"Glossary"</h1>
+            <label class="search">
+                "Search "
+                <input type="search" autocomplete="off" bind:value=query/>
+            </label>
+        </header>
+        <div class="page">
+        <p class="meta">"Elsewhere, tap a term like " <Term key="ikkyo"/> " to see its kanji, reading and meaning."</p>
         <dl class="glossary">
             {move || {
                 hits()
                     .into_iter()
                     .map(|t| {
+                        // Too wide to sit beside the text.
+                        let long = t.kanji.chars().count() > 4;
                         view! {
-                            <dt>{t.romaji} " " <Reading term=t/></dt>
-                            <dd>
-                                {t.english}
-                                {t.notes.map(|n| view! { <span class="meta">" — " {n}</span> })}
-                            </dd>
+                            <div class="entry" class:long=long>
+                                <dt><Reading term=t/> " " <span class="romaji">{t.romaji}</span></dt>
+                                <dd>
+                                    {t.english}
+                                    {t.notes.map(|n| view! { <span class="meta">" — " {n}</span> })}
+                                </dd>
+                            </div>
                         }
                     })
                     .collect_view()
@@ -34,5 +41,6 @@ pub fn Glossary() -> impl IntoView {
         <Show when=move || hits().is_empty()>
             <p class="meta">"No matches."</p>
         </Show>
+        </div>
     }
 }

@@ -8,12 +8,14 @@ use axum::middleware::Next;
 use axum::response::{Html, IntoResponse, Redirect, Response};
 use hmac::{Hmac, KeyInit, Mac};
 use jiff::{SignedDuration, Timestamp};
+use maud::html;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
 
 use crate::app::AppState;
 use crate::rfc3339;
+use crate::web::layout::page;
 
 /// `__Host-` makes browsers require `Secure`, `Path=/` and no `Domain`.
 pub const COOKIE_NAME: &str = "__Host-keiko_session";
@@ -219,17 +221,20 @@ pub async fn security_headers(req: Request, next: Next) -> Response {
 }
 
 /// Passkey first; the login token stays for bootstrap and recovery.
-const LOGIN_PAGE: &str = "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">\
-<meta name=\"viewport\" content=\"width=device-width\"><title>Sign in</title>\
-<link rel=\"stylesheet\" href=\"/style.css\"><script src=\"/passkeys.js\" defer></script></head><body>\
-<button type=\"button\" id=\"passkey-login\">Sign in with a passkey</button>\
-<p id=\"passkey-status\" class=\"meta\"></p>\
-<form method=\"post\" action=\"/login\"><label>Or the login token \
-<input type=\"password\" name=\"token\" autocomplete=\"current-password\" required></label> \
-<button>Sign in</button></form></body></html>";
-
-pub async fn login_page() -> Html<&'static str> {
-    Html(LOGIN_PAGE)
+pub async fn login_page() -> Html<String> {
+    let body = html! {
+        div.form { button #passkey-login type="button" { "Sign in with a passkey" } }
+        p #passkey-status .meta {}
+        form.form method="post" action="/login" {
+            label {
+                "Or the login token "
+                input type="password" name="token" autocomplete="current-password" required;
+            }
+            button.quiet { "Sign in" }
+        }
+        script src="/passkeys.js" defer {}
+    };
+    Html(page("Sign in", body).into_string())
 }
 
 #[derive(Deserialize)]
@@ -243,7 +248,7 @@ pub async fn login(State(state): State<AppState>, Form(form): Form<LoginForm>) -
     }
     let actual = sha256(form.token.trim().as_bytes());
     if !bool::from(actual.ct_eq(&state.login_token_sha256)) {
-        return (StatusCode::UNAUTHORIZED, Html(LOGIN_PAGE)).into_response();
+        return (StatusCode::UNAUTHORIZED, login_page().await).into_response();
     }
     match new_session(&state).await {
         Ok(cookie) => {
