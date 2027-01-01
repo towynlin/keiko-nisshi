@@ -6,6 +6,7 @@ pub mod app;
 pub mod auth;
 pub mod idle;
 pub mod push;
+mod push_crypto;
 pub mod ranks;
 pub mod seed;
 pub mod server;

@@ -1,13 +1,15 @@
 //! Web push (ADR 0005): one notification per session, `DELAY` after Leave.
 //!
-//! Pushes are empty. The service worker fetches the session from
-//! `GET /api/push/notice` over our own PQ-only TLS, so the push service learns
-//! only that a push happened.
+//! Pushes are Declarative Web Push: iOS shows them and sets the badge itself, without
+//! waking the service worker. Push encryption isn't post-quantum, so every push says the
+//! same thing. Tapping one opens `/app/write/latest`, which asks `GET /api/push/notice`
+//! for the session over our own PQ-only TLS.
 //!
 //! - `GET /api/push/key` (cookie): the VAPID public key.
-//! - `POST /api/push/{subscribe,unsubscribe}` (cookie): `{"endpoint"}`.
+//! - `POST /api/push/subscribe` (cookie): `{"endpoint", "keys": {"p256dh", "auth"}}`.
+//! - `POST /api/push/unsubscribe` (cookie): `{"endpoint"}`.
 //! - `POST /api/push/test` (cookie): push to every device now.
-//! - `GET /api/push/notice` (cookie): what the latest push was about.
+//! - `GET /api/push/notice` (cookie): the session of the latest reminder.
 
 use std::io;
 use std::sync::{Arc, Mutex};
@@ -35,6 +37,7 @@ use tokio_rustls::TlsConnector;
 
 use crate::app::AppState;
 use crate::auth::ApiUser;
+use crate::push_crypto::{encrypt, valid_keys};
 use crate::rfc3339;
 
 /// Leave → push. Equal to the reopen window (DESIGN §5), so a session that gets a
@@ -42,8 +45,6 @@ use crate::rfc3339;
 pub const DELAY: SignedDuration = SignedDuration::from_mins(30);
 /// A push this late (the server was down) is dropped.
 const STALE: SignedDuration = SignedDuration::from_hours(6);
-/// `GET /api/push/notice` looks back this far.
-const NOTICE_WINDOW: SignedDuration = SignedDuration::from_hours(24);
 /// How long the push service keeps a push for an unreachable phone, in seconds.
 const TTL_SECS: &str = "43200";
 /// VAPID token lifetime (RFC 8292 allows 24 h), and when to sign a new one.
@@ -64,7 +65,7 @@ const PUSH_HOSTS: [&str; 3] = [
 ];
 
 /// Prefers `X25519MLKEM768`; classical groups stay on offer because the push service
-/// chooses, and a push has no content to harvest (DESIGN §8).
+/// chooses, and a push has nothing private to harvest (DESIGN §8).
 pub fn client_config(roots: rustls::RootCertStore) -> ClientConfig {
     let provider = CryptoProvider {
         kx_groups: vec![
@@ -83,7 +84,44 @@ pub fn client_config(roots: rustls::RootCertStore) -> ClientConfig {
     config
 }
 
-/// Signs and sends pushes.
+/// What a push says. Fixed text only: never anything about a session.
+#[derive(Debug, Clone, Copy)]
+enum Message {
+    Reminder,
+    Test,
+}
+
+impl Message {
+    /// The Declarative Web Push JSON. `app_badge` goes beside `notification`, where
+    /// WebKit reads it. The app clears the badge when opened (`boot.js`). No `mutable`:
+    /// that would wake the service worker first.
+    fn payload(self, origin: &str) -> String {
+        let (body, path) = match self {
+            Message::Reminder => ("How did class go?", "/app/write/latest"),
+            Message::Test => ("Notifications work.", "/app/"),
+        };
+        serde_json::json!({
+            "web_push": 8030,
+            "notification": {
+                "title": "稽古日誌",
+                "body": body,
+                "navigate": format!("{origin}{path}"),
+            },
+            "app_badge": "1",
+        })
+        .to_string()
+    }
+}
+
+/// One device's push subscription.
+#[derive(sqlx::FromRow)]
+struct Subscription {
+    endpoint: String,
+    p256dh: Vec<u8>,
+    auth: Vec<u8>,
+}
+
+/// Signs, encrypts and sends pushes.
 pub struct Pusher {
     key: EcdsaKeyPair,
     /// Our `https://` origin: the VAPID `sub` contact.
@@ -172,9 +210,14 @@ impl Pusher {
         token
     }
 
-    /// One empty push to `endpoint`.
-    pub async fn send(&self, endpoint: &str) -> Outcome {
-        let status = match tokio::time::timeout(SEND_TIMEOUT, self.post(endpoint)).await {
+    /// One push of `payload` to `device`.
+    async fn send(&self, device: &Subscription, payload: &str) -> Outcome {
+        let Ok(body) = encrypt(&device.p256dh, &device.auth, payload.as_bytes()) else {
+            tracing::error!("push encryption failed");
+            return Outcome::Rejected;
+        };
+        let post = self.post(&device.endpoint, body);
+        let status = match tokio::time::timeout(SEND_TIMEOUT, post).await {
             Ok(Ok(status)) => status,
             // The endpoint is a secret, so log only the error.
             Ok(Err(e)) => {
@@ -194,7 +237,7 @@ impl Pusher {
         }
     }
 
-    async fn post(&self, endpoint: &str) -> io::Result<StatusCode> {
+    async fn post(&self, endpoint: &str, body: Vec<u8>) -> io::Result<StatusCode> {
         let bad = |m: &str| io::Error::new(io::ErrorKind::InvalidInput, m.to_owned());
         let uri: Uri = endpoint.parse().map_err(|_| bad("bad endpoint"))?;
         let host = uri.host().ok_or_else(|| bad("no host"))?.to_owned();
@@ -223,8 +266,9 @@ impl Pusher {
             )
             .header("TTL", TTL_SECS)
             .header("Urgency", "normal")
-            .header(header::CONTENT_LENGTH, "0")
-            .body(Body::empty())
+            .header(header::CONTENT_ENCODING, "aes128gcm")
+            .header(header::CONTENT_TYPE, "application/octet-stream")
+            .body(Body::from(body))
             .map_err(io::Error::other)?;
         let response = client.send_request(request).await;
         conn.abort();
@@ -233,33 +277,36 @@ impl Pusher {
         Ok(status)
     }
 
-    /// Pushes to every device, retrying after each of `retries`, and forgets the ones
+    /// Pushes `message` to every device, retrying after each of `retries`, and forgets the ones
     /// that are gone.
     async fn send_all(
         &self,
         db: &SqlitePool,
+        message: Message,
         retries: &[Duration],
     ) -> Result<Delivery, sqlx::Error> {
-        let endpoints: Vec<String> = sqlx::query_scalar("SELECT endpoint FROM push_subscriptions")
-            .fetch_all(db)
-            .await?;
+        let devices: Vec<Subscription> =
+            sqlx::query_as("SELECT endpoint, p256dh, auth FROM push_subscriptions")
+                .fetch_all(db)
+                .await?;
+        let payload = message.payload(&self.origin);
         let mut delivery = Delivery {
             sent: 0,
-            total: endpoints.len(),
+            total: devices.len(),
             retry: 0,
         };
-        for endpoint in &endpoints {
-            let mut outcome = self.send(endpoint).await;
+        for device in &devices {
+            let mut outcome = self.send(device, &payload).await;
             for wait in retries {
                 if outcome != Outcome::Retry {
                     break;
                 }
                 tokio::time::sleep(*wait).await;
-                outcome = self.send(endpoint).await;
+                outcome = self.send(device, &payload).await;
             }
             match outcome {
                 Outcome::Sent => delivery.sent += 1,
-                Outcome::Gone => unsubscribe_endpoint(db, endpoint).await?,
+                Outcome::Gone => unsubscribe_endpoint(db, &device.endpoint).await?,
                 Outcome::Retry | Outcome::Rejected => {
                     delivery.retry += usize::from(outcome == Outcome::Retry);
                     tracing::error!(?outcome, "push not delivered")
@@ -340,8 +387,8 @@ pub async fn pending(db: &SqlitePool) -> Result<bool, sqlx::Error> {
 }
 
 /// Sends the pushes due by `now`, except for sessions already written about or deleted.
-/// Each is marked sent first, so it goes out at most once and the service worker can
-/// fetch it at once. If a temporary failure kept it from every device, it is unmarked,
+/// Each is marked sent first, so it goes out at most once and a tap finds its
+/// session at once. If a temporary failure kept it from every device, it is unmarked,
 /// and a later call tries again until it is `STALE`. If no device can get it at all, it is
 /// forgotten, so a later Leave can schedule another. Returns whether any device got a push.
 pub async fn send_due(
@@ -370,8 +417,8 @@ pub async fn send_due(
     if due.is_empty() {
         return Ok(false);
     }
-    // One push covers them all: the service worker shows the latest.
-    let Delivery { sent, total, retry } = pusher.send_all(db, retries).await?;
+    // One push covers them all: a tap opens the latest.
+    let Delivery { sent, total, retry } = pusher.send_all(db, Message::Reminder, retries).await?;
     tracing::info!(sent, total, retry, "session push");
     if sent == 0 {
         let undo = if retry > 0 {
@@ -437,21 +484,45 @@ struct EndpointBody {
     endpoint: String,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SubscribeBody {
+    endpoint: String,
+    keys: Keys,
+}
+
+/// Base64url, as in `PushSubscription.toJSON()`.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Keys {
+    p256dh: String,
+    auth: String,
+}
+
 async fn subscribe(_: ApiUser, State(state): State<AppState>, body: Bytes) -> Response {
-    let Ok(b) = serde_json::from_slice::<EndpointBody>(&body) else {
+    let Ok(b) = serde_json::from_slice::<SubscribeBody>(&body) else {
         return error(StatusCode::BAD_REQUEST, "bad request");
     };
     if !allowed(&b.endpoint) {
         return error(StatusCode::UNPROCESSABLE_ENTITY, "unknown push service");
     }
+    let (Ok(p256dh), Ok(auth)) = (B64.decode(&b.keys.p256dh), B64.decode(&b.keys.auth)) else {
+        return error(StatusCode::UNPROCESSABLE_ENTITY, "bad keys");
+    };
+    if !valid_keys(&p256dh, &auth) {
+        return error(StatusCode::UNPROCESSABLE_ENTITY, "bad keys");
+    }
     // Newest wins if there are ever too many.
     let result = async {
         let mut tx = state.db.begin_with("BEGIN IMMEDIATE").await?;
         sqlx::query(
-            "INSERT INTO push_subscriptions (endpoint, created_at) VALUES (?, ?) \
-             ON CONFLICT (endpoint) DO NOTHING",
+            "INSERT INTO push_subscriptions (endpoint, p256dh, auth, created_at) \
+             VALUES (?, ?, ?, ?) ON CONFLICT (endpoint) DO UPDATE \
+             SET p256dh = excluded.p256dh, auth = excluded.auth",
         )
         .bind(&b.endpoint)
+        .bind(&p256dh)
+        .bind(&auth)
         .bind(crate::now_rfc3339())
         .execute(&mut *tx)
         .await?;
@@ -491,7 +562,7 @@ async fn unsubscribe(_: ApiUser, State(state): State<AppState>, body: Bytes) -> 
 
 /// `{"ok": true, "sent", "total"}`: how many devices' push services accepted it.
 async fn test(_: ApiUser, State(state): State<AppState>) -> Response {
-    match state.pusher.send_all(&state.db, &[]).await {
+    match state.pusher.send_all(&state.db, Message::Test, &[]).await {
         Ok(Delivery { sent, total, .. }) => {
             Json(serde_json::json!({ "ok": true, "sent": sent, "total": total })).into_response()
         }
@@ -499,15 +570,13 @@ async fn test(_: ApiUser, State(state): State<AppState>) -> Response {
     }
 }
 
-/// `{"ok": true, "notice": {"session_id"} | null}`: the latest push of the
-/// last day.
+/// `{"ok": true, "notice": {"session_id"} | null}`: the latest reminder sent.
 async fn notice(_: ApiUser, State(state): State<AppState>) -> Response {
     let row: Result<Option<String>, _> = sqlx::query_scalar(
         "SELECT n.session_id FROM push_notices n \
          JOIN sessions s ON s.id = n.session_id AND NOT s.deleted \
-         WHERE n.sent_at > ? ORDER BY n.sent_at DESC, n.due_at DESC LIMIT 1",
+         WHERE n.sent_at IS NOT NULL ORDER BY n.sent_at DESC, n.due_at DESC LIMIT 1",
     )
-    .bind(rfc3339(Timestamp::now() - NOTICE_WINDOW))
     .fetch_optional(&state.db)
     .await;
     match row {

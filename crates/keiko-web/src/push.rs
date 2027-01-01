@@ -90,6 +90,13 @@ pub fn keep_registered() {
     _ = window_event_listener(leptos::ev::online, move |_| run());
 }
 
+/// Gives the server `sub`, with the keys it encrypts pushes to.
+async fn register(sub: &PushSubscription) -> Result<(), String> {
+    let json = js_sys::JSON::stringify(sub).map_err(message)?;
+    let sub = serde_json::from_str(&String::from(json)).map_err(|e| e.to_string())?;
+    api::push_subscribe(&sub).await
+}
+
 /// Whether `sub` was made with the server's `key`; if not, no push reaches it. True if
 /// the browser doesn't say.
 fn made_with(sub: &PushSubscription, key: &str) -> bool {
@@ -160,7 +167,7 @@ async fn refresh_now() -> Result<bool, String> {
         Some(sub) => {
             set_wanted(true);
             if made_with(&sub, &api::push_key().await?) {
-                api::push_subscribe(&sub.endpoint()).await?;
+                register(&sub).await?;
             } else {
                 remove(&sub).await?;
                 subscribe().await?;
@@ -205,7 +212,7 @@ async fn subscribe() -> Result<(), String> {
             .dyn_into()
             .map_err(message)?;
     set_wanted(true);
-    api::push_subscribe(&sub.endpoint()).await
+    register(&sub).await
 }
 
 pub async fn disable() -> Result<(), String> {

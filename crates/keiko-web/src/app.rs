@@ -26,6 +26,7 @@ pub fn App() -> impl IntoView {
                 <Routes fallback=pages::not_found::NotFound>
                     <Route path=path!("/") view=pages::home::Home/>
                     <Route path=path!("/log") view=pages::log::Log/>
+                    <Route path=path!("/write/latest") view=pages::write::Latest/>
                     <Route path=path!("/write/:session_id") view=pages::write::Write/>
                     <Route path=path!("/glossary") view=pages::glossary::Glossary/>
                     <Route path=path!("/ranks") view=pages::ranks::Ranks/>

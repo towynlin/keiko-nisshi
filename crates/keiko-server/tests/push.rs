@@ -5,6 +5,9 @@ mod common;
 
 use std::sync::{Arc, Mutex};
 
+use aws_lc_rs::aead::{AES_128_GCM, Aad, LessSafeKey, Nonce, UnboundKey};
+use aws_lc_rs::agreement::{ECDH_P256, PrivateKey, UnparsedPublicKey as PeerKey, agree};
+use aws_lc_rs::hmac;
 use aws_lc_rs::signature::{ECDSA_P256_SHA256_FIXED, UnparsedPublicKey};
 use axum::Router;
 use axum::body::Bytes;
@@ -19,7 +22,56 @@ use keiko_server::push::{DELAY, pending, send_due};
 use keiko_server::tls::AcmeChallenge;
 use serde_json::{Value, json};
 
-type Log = Arc<Mutex<Vec<(HeaderMap, usize)>>>;
+type Log = Arc<Mutex<Vec<(HeaderMap, Bytes)>>>;
+
+/// A device's keys.
+struct Phone {
+    key: PrivateKey,
+    auth: [u8; 16],
+}
+
+impl Phone {
+    fn new() -> Self {
+        let mut auth = [0; 16];
+        getrandom::fill(&mut auth).unwrap();
+        let key = PrivateKey::generate(&ECDH_P256).unwrap();
+        Self { key, auth }
+    }
+
+    fn p256dh(&self) -> Vec<u8> {
+        self.key.compute_public_key().unwrap().as_ref().to_vec()
+    }
+
+    /// RFC 8291 from the receiving side.
+    fn open(&self, body: &[u8]) -> Value {
+        fn hkdf(salt: &[u8], ikm: &[u8], info: &[u8]) -> Vec<u8> {
+            let sign = |k: &[u8], m: &[u8]| {
+                let key = hmac::Key::new(hmac::HMAC_SHA256, k);
+                hmac::sign(&key, m).as_ref().to_vec()
+            };
+            sign(&sign(salt, ikm), &[info, &[1]].concat())
+        }
+        let (salt, rest) = body.split_at(16);
+        assert_eq!(rest[4], 65);
+        let (sender, record) = rest[5..].split_at(65);
+        let info = [b"WebPush: info\0", &self.p256dh()[..], sender].concat();
+        let ikm = agree(&self.key, PeerKey::new(&ECDH_P256, sender), (), |s| {
+            Ok(hkdf(&self.auth, s, &info))
+        })
+        .unwrap();
+        let key = hkdf(salt, &ikm, b"Content-Encoding: aes128gcm\0");
+        let nonce = hkdf(salt, &ikm, b"Content-Encoding: nonce\0");
+        let mut record = record.to_vec();
+        let plain = LessSafeKey::new(UnboundKey::new(&AES_128_GCM, &key[..16]).unwrap())
+            .open_in_place(
+                Nonce::try_assume_unique_for_key(&nonce[..12]).unwrap(),
+                Aad::empty(),
+                &mut record,
+            )
+            .unwrap();
+        serde_json::from_slice(plain.strip_suffix(&[2]).unwrap()).unwrap()
+    }
+}
 
 /// A server whose `/fake-push/{status}` answers with that status and records the request.
 async fn server() -> (Server, Log) {
@@ -27,7 +79,7 @@ async fn server() -> (Server, Log) {
     let rec = log.clone();
     let route = post(
         move |Path(status): Path<u16>, headers: HeaderMap, body: Bytes| async move {
-            rec.lock().unwrap().push((headers, body.len()));
+            rec.lock().unwrap().push((headers, body));
             StatusCode::from_u16(status).unwrap()
         },
     );
@@ -40,15 +92,21 @@ async fn server() -> (Server, Log) {
 }
 
 /// Subscribes the fake service directly; the API accepts only real ones.
-async fn device(s: &Server, status: u16) {
-    sqlx::query("INSERT INTO push_subscriptions (endpoint, created_at) VALUES (?, '')")
-        .bind(format!(
-            "https://localhost:{}/fake-push/{status}",
-            s.addr.port()
-        ))
-        .execute(&s.db)
-        .await
-        .unwrap();
+async fn device(s: &Server, status: u16) -> Phone {
+    let phone = Phone::new();
+    sqlx::query(
+        "INSERT INTO push_subscriptions (endpoint, p256dh, auth, created_at) VALUES (?, ?, ?, '')",
+    )
+    .bind(format!(
+        "https://localhost:{}/fake-push/{status}",
+        s.addr.port()
+    ))
+    .bind(phone.p256dh())
+    .bind(&phone.auth[..])
+    .execute(&s.db)
+    .await
+    .unwrap();
+    phone
 }
 
 async fn devices(s: &Server) -> i64 {
@@ -92,7 +150,7 @@ fn after(minutes: i64) -> Timestamp {
 #[tokio::test]
 async fn leave_pushes_once_after_the_delay() {
     let (s, log) = server().await;
-    device(&s, 201).await;
+    let phone = device(&s, 201).await;
     checkin(&s, "arrive").await;
     let left = checkin(&s, "leave").await;
     assert_eq!(left["message"], "Reminder to write in 30 minutes.");
@@ -117,12 +175,25 @@ async fn leave_pushes_once_after_the_delay() {
         .await
         .unwrap();
 
-    let (headers, body_len) = {
+    let (headers, body) = {
         let log = log.lock().unwrap();
         assert_eq!(log.len(), 1);
         log[0].clone()
     };
-    assert_eq!(body_len, 0, "pushes carry no content");
+    // Exact, so that nothing about the session can slip in.
+    assert_eq!(
+        phone.open(&body),
+        json!({
+            "web_push": 8030,
+            "notification": {
+                "title": "稽古日誌",
+                "body": "How did class go?",
+                "navigate": format!("{ORIGIN}/app/write/latest"),
+            },
+            "app_badge": "1",
+        })
+    );
+    assert_eq!(headers["content-encoding"], "aes128gcm");
     assert!(headers.contains_key("ttl"));
 
     // RFC 8292: a JWT for this push service, signed by the advertised key.
@@ -231,14 +302,22 @@ async fn permanent_failure_is_not_retried() {
 #[tokio::test]
 async fn gone_devices_are_forgotten_and_test_reports_counts() {
     let (s, log) = server().await;
-    for status in [201, 410, 403] {
+    let phone = device(&s, 201).await;
+    for status in [410, 403] {
         device(&s, status).await;
     }
     let c = cookie(&s).await;
     let (status, body) = api(&s, "POST", "/api/push/test", &c, "").await;
     assert_eq!(status, 200);
     assert_eq!(body, json!({"ok": true, "sent": 1, "total": 3}));
-    assert_eq!(log.lock().unwrap().len(), 3);
+    let first = {
+        let log = log.lock().unwrap();
+        assert_eq!(log.len(), 3);
+        log[0].1.clone()
+    };
+    let push = phone.open(&first);
+    assert_eq!(push["notification"]["body"], "Notifications work.");
+    assert_eq!(push["notification"]["navigate"], format!("{ORIGIN}/app/"));
     assert_eq!(devices(&s).await, 2, "410 removed");
 }
 
@@ -247,6 +326,11 @@ async fn subscribe_api() {
     let (s, _) = server().await;
     let c = cookie(&s).await;
     let apple = r#"{"endpoint":"https://web.push.apple.com/abc"}"#;
+    let subscribe = |endpoint: &str, p256dh: &[u8], auth: &[u8]| {
+        let keys = json!({"p256dh": B64.encode(p256dh), "auth": B64.encode(auth)});
+        json!({"endpoint": endpoint, "keys": keys}).to_string()
+    };
+    let url = "https://web.push.apple.com/abc";
     for (method, path) in [
         ("GET", "/api/push/key"),
         ("GET", "/api/push/notice"),
@@ -260,22 +344,32 @@ async fn subscribe_api() {
     let point = B64.decode(key["key"].as_str().unwrap()).unwrap();
     assert_eq!((point.len(), point[0]), (65, 4));
 
-    for _ in 0..2 {
-        assert_eq!(
-            api(&s, "POST", "/api/push/subscribe", &c, apple).await.0,
-            200
-        );
+    // Registering again replaces the keys.
+    let (old, new) = (Phone::new(), Phone::new());
+    for phone in [&old, &new] {
+        let body = subscribe(url, &phone.p256dh(), &phone.auth);
+        let (status, _) = api(&s, "POST", "/api/push/subscribe", &c, &body).await;
+        assert_eq!(status, 200);
     }
     assert_eq!(devices(&s).await, 1);
-    let evil = r#"{"endpoint":"https://evil.example/abc"}"#;
-    assert_eq!(
-        api(&s, "POST", "/api/push/subscribe", &c, evil).await.0,
-        422
-    );
-    assert_eq!(
-        api(&s, "POST", "/api/push/subscribe", &c, "{}").await.0,
-        400
-    );
+    let stored: (Vec<u8>, Vec<u8>) = sqlx::query_as("SELECT p256dh, auth FROM push_subscriptions")
+        .fetch_one(&s.db)
+        .await
+        .unwrap();
+    assert_eq!(stored, (new.p256dh(), new.auth.to_vec()));
+    for (body, expected) in [
+        (
+            subscribe("https://evil.example/abc", &new.p256dh(), &new.auth),
+            422,
+        ),
+        (subscribe(url, &new.p256dh()[1..], &new.auth), 422),
+        (subscribe(url, &new.p256dh(), &new.auth[1..]), 422),
+        (apple.to_owned(), 400),
+        ("{}".to_owned(), 400),
+    ] {
+        let (status, _) = api(&s, "POST", "/api/push/subscribe", &c, &body).await;
+        assert_eq!(status, expected, "{body}");
+    }
     assert_eq!(
         api(&s, "POST", "/api/push/unsubscribe", &c, apple).await.0,
         200
