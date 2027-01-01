@@ -3,7 +3,7 @@
 use gloo_net::http::Request;
 use keiko_core::Catalog;
 use keiko_core::sync::{SyncRequest, SyncResponse, Table};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 /// Requests are skipped while the browser reports offline: in airplane mode,
 /// a request from an iOS home-screen app pops up a system alert.
@@ -237,10 +237,22 @@ pub async fn push_key() -> Result<String, String> {
         .map(|b| b.key)
 }
 
+/// What the server needs of `PushSubscription.toJSON()`.
+#[derive(Serialize, Deserialize)]
+pub struct Subscription {
+    endpoint: String,
+    keys: SubscriptionKeys,
+}
+
+#[derive(Serialize, Deserialize)]
+struct SubscriptionKeys {
+    p256dh: String,
+    auth: String,
+}
+
 /// `POST /api/push/subscribe`.
-pub async fn push_subscribe(endpoint: &str) -> Result<(), String> {
-    let body = serde_json::json!({ "endpoint": endpoint });
-    push_response::<serde_json::Value>(Request::post("/api/push/subscribe").json(&body))
+pub async fn push_subscribe(sub: &Subscription) -> Result<(), String> {
+    push_response::<serde_json::Value>(Request::post("/api/push/subscribe").json(sub))
         .await
         .map(drop)
 }
@@ -251,6 +263,21 @@ pub async fn push_unsubscribe(endpoint: &str) -> Result<(), String> {
     push_response::<serde_json::Value>(Request::post("/api/push/unsubscribe").json(&body))
         .await
         .map(drop)
+}
+
+/// `GET /api/push/notice`: the session of the latest reminder.
+pub async fn push_notice() -> Result<Option<String>, String> {
+    #[derive(Deserialize)]
+    struct Body {
+        notice: Option<Notice>,
+    }
+    #[derive(Deserialize)]
+    struct Notice {
+        session_id: String,
+    }
+    push_response::<Body>(Request::get("/api/push/notice").build())
+        .await
+        .map(|b| b.notice.map(|n| n.session_id))
 }
 
 /// How many devices' push services accepted a test push.

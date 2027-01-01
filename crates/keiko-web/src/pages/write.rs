@@ -16,7 +16,8 @@ use keiko_core::EntryKind;
 use keiko_core::sync::{DojoRow, EntryRow, HOME_DOJO_ID, SessionRow};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use leptos_router::hooks::{use_params_map, use_query_map};
+use leptos_router::NavigateOptions;
+use leptos_router::hooks::{use_navigate, use_params_map, use_query_map};
 
 use crate::api::{self, WriteError};
 use crate::store::{Store, SyncState, use_store};
@@ -46,6 +47,26 @@ pub fn Write() -> impl IntoView {
         });
         view! { <WriteFor id link/> }
     }
+}
+
+/// `/app/write/latest`, where a reminder's tap lands: on to the session it was about.
+/// The push itself can't name it (ADR 0005). Home if there's none, or it can't be fetched.
+#[component]
+pub fn Latest() -> impl IntoView {
+    let navigate = use_navigate();
+    spawn_local(async move {
+        if let Ok(Some(id)) = api::push_notice().await {
+            let options = NavigateOptions {
+                replace: true,
+                ..Default::default()
+            };
+            navigate(&format!("/write/{id}"), options);
+        } else {
+            // The router would go to `/app`, outside the service worker's scope.
+            let _ = window().location().replace("/app/");
+        }
+    });
+    view! { <Message><p class="meta">"Loading…"</p></Message> }
 }
 
 #[component]

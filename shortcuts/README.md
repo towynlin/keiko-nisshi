@@ -35,7 +35,9 @@ To check whether a reminder is coming, add **Get Dictionary Value** `message` �
 
 1. Open the app from the Home Screen. In Safari: Share → **Add to Home Screen**. iOS allows web notifications only there.
 2. Sign in (below), then Home → **Notifications** → **Turn on**, and allow them.
-3. **Send a test**, then lock the phone. The notification should arrive within seconds.
+3. **Send a test**, then lock the phone. The notification should arrive within seconds, with a badge on the icon that goes away when you open the app.
+
+In Do Not Disturb the reminder arrives silently, in Notification Center and as a badge. To be alerted anyway, allow the app in Settings → Focus → Do Not Disturb → Apps.
 
 ## NFC fallback
 

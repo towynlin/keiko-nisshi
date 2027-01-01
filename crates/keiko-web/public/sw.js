@@ -54,36 +54,32 @@ async function networkFirst(req) {
   }
 }
 
-// A push is empty (ADR 0005): ask our own server what it's about. iOS revokes the
-// subscription if a push shows nothing, so always show something.
+// Safari shows a Declarative Web Push itself and never sends this event (ADR 0005). Other
+// browsers do, so show the same message and badge here.
 self.addEventListener("push", (e) => {
-  e.waitUntil(notify());
+  e.waitUntil(notify(e.data));
 });
 
-async function notify() {
-  let body = "How did class go?";
-  let url = SHELL;
+async function notify(data) {
+  let message = {};
   try {
-    const resp = await fetch("/api/push/notice", { signal: AbortSignal.timeout(10000) });
-    if (resp.ok) {
-      const { notice } = await resp.json();
-      if (notice) {
-        url = `/app/write/${encodeURIComponent(notice.session_id)}`;
-      } else {
-        body = "Notifications work.";
-      }
-    }
+    message = data.json();
   } catch {
-    // Offline or slow: open Home.
+    // Always show something: a browser may revoke the subscription otherwise.
   }
-  await self.registration.showNotification("稽古日誌", {
+  const { title = "稽古日誌", body = "How did class go?", navigate = SHELL } =
+    message.notification ?? {};
+  await self.registration.showNotification(title, {
     body,
     icon: "/app/icons/icon-192.png",
     // One at a time. Without renotify, replacing one that's still showing makes no alert.
     tag: "session",
     renotify: true,
-    data: { url },
+    data: { url: navigate },
   });
+  if (message.app_badge) {
+    await self.navigator.setAppBadge?.(Number(message.app_badge)).catch(() => {});
+  }
 }
 
 // The browser replaced or dropped the subscription: tell the server, or pushes stop. Not every
@@ -104,7 +100,7 @@ async function resubscribe(replacement) {
   const resp = await fetch("/api/push/subscribe", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ endpoint: sub.endpoint }),
+    body: JSON.stringify({ endpoint: sub.endpoint, keys: sub.toJSON().keys }),
   });
   if (!resp.ok) throw new Error(`push subscribe: HTTP ${resp.status}`);
 }
