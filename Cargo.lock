@@ -1485,7 +1485,7 @@ dependencies = [
 
 [[package]]
 name = "keiko-core"
-version = "0.5.1"
+version = "0.6.0"
 dependencies = [
  "jiff",
  "serde",
@@ -1495,7 +1495,7 @@ dependencies = [
 
 [[package]]
 name = "keiko-server"
-version = "0.5.1"
+version = "0.6.0"
 dependencies = [
  "aws-lc-rs",
  "axum",
@@ -1530,7 +1530,7 @@ dependencies = [
 
 [[package]]
 name = "keiko-web"
-version = "0.5.1"
+version = "0.6.0"
 dependencies = [
  "gloo-net",
  "jiff",
@@ -2349,7 +2349,7 @@ checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
 
 [[package]]
 name = "repo-checks"
-version = "0.5.1"
+version = "0.6.0"
 dependencies = [
  "regex",
  "tempfile",
