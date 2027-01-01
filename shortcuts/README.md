@@ -10,7 +10,7 @@ Every automation starts with the same request:
   - Headers: `Authorization` = `Bearer <token>`
   - Request Body: **JSON**, with `event` (Text) = the event below and `device_time` (Text) = **Current Date**
 
-Set each automation to **Run Immediately**. Don't create a location automation while inside its geofence: it fires only when you cross the boundary.
+Set each automation to **Run Immediately**, with **Notify When Run** off: that notification only says the automation ran. Don't create a location automation while inside its geofence: it fires only when you cross the boundary.
 
 ## Arrive
 
@@ -24,6 +24,10 @@ Set each automation to **Run Immediately**. Don't create a location automation w
 2. **Get Contents of URL** with `event` = `leave`.
 
 That's all: 30 minutes later the server pushes a reminder to your phone, and tapping it opens the write page. Turn that on once, below. Don't open the response's `write_url` from the Shortcut: you leave with the phone locked, and iOS won't open an app then.
+
+**Updating an older Leave Shortcut** (made before v0.3.0): delete every action after **Get Contents of URL**, turn off **Notify When Run**, and turn on notifications, below. Otherwise you get up to three notifications that can't open the app, one of them an error.
+
+To check whether a reminder is coming, add **Get Dictionary Value** `message` → **Show Notification** for a while. It says "Reminder to write in 30 minutes." or "No reminder: turn on Notifications in the app." Tapping it can't open the app either.
 
 ## Notifications
 

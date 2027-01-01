@@ -270,23 +270,45 @@ impl Pusher {
     }
 }
 
+/// What `schedule` did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reminder {
+    /// Due `DELAY` after this Leave.
+    Scheduled,
+    /// This session's push already went out.
+    AlreadySent,
+    /// No device is subscribed, so none will come.
+    NoDevice,
+}
+
 /// Leave: push `DELAY` from `at`, if any device subscribes. A repeat Leave moves an
 /// unsent push; a sent one stays sent.
 pub async fn schedule(
     conn: &mut SqliteConnection,
     session_id: &str,
     at: Timestamp,
-) -> Result<(), sqlx::Error> {
-    sqlx::query(
+) -> Result<Reminder, sqlx::Error> {
+    let subscribed: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM push_subscriptions)")
+        .fetch_one(&mut *conn)
+        .await?;
+    if !subscribed {
+        return Ok(Reminder::NoDevice);
+    }
+    let written = sqlx::query(
         "INSERT INTO push_notices (session_id, due_at) \
-         SELECT ?, ? WHERE EXISTS (SELECT 1 FROM push_subscriptions) \
+         VALUES (?, ?) \
          ON CONFLICT (session_id) DO UPDATE SET due_at = excluded.due_at WHERE sent_at IS NULL",
     )
     .bind(session_id)
     .bind(rfc3339(at + DELAY))
     .execute(conn)
-    .await?;
-    Ok(())
+    .await?
+    .rows_affected();
+    Ok(if written > 0 {
+        Reminder::Scheduled
+    } else {
+        Reminder::AlreadySent
+    })
 }
 
 /// Arrive: back in the dōjō, so drop the session's unsent push.

@@ -49,7 +49,10 @@ async fn arrive_leave_reopen_close() {
 
     let leave = checkin(&s, "leave").await;
     assert_eq!(leave["session_id"], sid.as_str());
-    assert_eq!(leave["message"], "How did class go?");
+    assert_eq!(
+        leave["message"],
+        "No reminder: turn on Notifications in the app."
+    );
     let rows = sessions(&s).await;
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].1, "arrive");

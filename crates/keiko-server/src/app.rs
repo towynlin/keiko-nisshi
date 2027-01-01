@@ -24,7 +24,7 @@ use keiko_core::sync::HOME_DOJO_ID;
 use keiko_core::{CheckinEvent, LastSession, SessionAction, SessionType, session_action};
 
 use crate::auth::{self, LinkKey};
-use crate::push::{self, Pusher};
+use crate::push::{self, Pusher, Reminder};
 use crate::{ranks, store, sync, web, web_app, write};
 
 /// TLS parameters of the connection a request arrived on.
@@ -235,6 +235,9 @@ async fn checkin(
         kx_group = conn.kx_group,
         "checkin"
     );
+    if let ReplyKind::Leave { reminder } = reply.kind {
+        tracing::info!(?reminder, session_id = reply.session_id, "leave");
+    }
     let mut json = serde_json::json!({
         "ok": true,
         "id": reply.id,
@@ -251,7 +254,7 @@ async fn checkin(
             .into();
             json["intention"] = intention.into();
         }
-        ReplyKind::Leave => {
+        ReplyKind::Leave { reminder } => {
             if let Some(sid) = &reply.session_id {
                 json["write_url"] = format!(
                     "{}/app/write/{sid}?{}",
@@ -260,7 +263,13 @@ async fn checkin(
                 )
                 .into();
             }
-            json["message"] = "How did class go?".into();
+            // Not the push's question: tapping a Shortcut's notification can't open the app.
+            json["message"] = match reminder {
+                Reminder::Scheduled => "Reminder to write in 30 minutes.",
+                Reminder::AlreadySent => "You already got a reminder to write.",
+                Reminder::NoDevice => "No reminder: turn on Notifications in the app.",
+            }
+            .into();
         }
     }
     Json(json).into_response()
@@ -287,7 +296,7 @@ struct Reply {
 enum ReplyKind {
     Logged,
     Arrive { intention: Option<String> },
-    Leave,
+    Leave { reminder: Reminder },
 }
 
 /// Log the raw event, then apply it to the home dōjō's sessions, in one transaction.
@@ -370,8 +379,8 @@ async fn record_checkin(state: &AppState, raw: &RawCheckin<'_>) -> Result<Reply,
             }
         }
         CheckinEvent::Leave => {
-            push::schedule(&mut tx, &session_id, at).await?;
-            ReplyKind::Leave
+            let reminder = push::schedule(&mut tx, &session_id, at).await?;
+            ReplyKind::Leave { reminder }
         }
     };
     tx.commit().await?;
