@@ -270,23 +270,57 @@ impl Pusher {
     }
 }
 
+/// What `schedule` did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reminder {
+    /// Due `DELAY` after this Leave.
+    Scheduled,
+    /// This session's push already went out.
+    AlreadySent,
+    /// The reflection exists, so none is needed.
+    AlreadyWritten,
+    /// No device is subscribed, so none will come.
+    NoDevice,
+}
+
 /// Leave: push `DELAY` from `at`, if any device subscribes. A repeat Leave moves an
 /// unsent push; a sent one stays sent.
 pub async fn schedule(
     conn: &mut SqliteConnection,
     session_id: &str,
     at: Timestamp,
-) -> Result<(), sqlx::Error> {
-    sqlx::query(
+) -> Result<Reminder, sqlx::Error> {
+    let subscribed: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM push_subscriptions)")
+        .fetch_one(&mut *conn)
+        .await?;
+    if !subscribed {
+        return Ok(Reminder::NoDevice);
+    }
+    let written: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM entries \
+         WHERE session_id = ? AND kind = 'reflection' AND NOT deleted)",
+    )
+    .bind(session_id)
+    .fetch_one(&mut *conn)
+    .await?;
+    if written {
+        return Ok(Reminder::AlreadyWritten);
+    }
+    let scheduled = sqlx::query(
         "INSERT INTO push_notices (session_id, due_at) \
-         SELECT ?, ? WHERE EXISTS (SELECT 1 FROM push_subscriptions) \
+         VALUES (?, ?) \
          ON CONFLICT (session_id) DO UPDATE SET due_at = excluded.due_at WHERE sent_at IS NULL",
     )
     .bind(session_id)
     .bind(rfc3339(at + DELAY))
     .execute(conn)
-    .await?;
-    Ok(())
+    .await?
+    .rows_affected();
+    Ok(if scheduled > 0 {
+        Reminder::Scheduled
+    } else {
+        Reminder::AlreadySent
+    })
 }
 
 /// Arrive: back in the dōjō, so drop the session's unsent push.
@@ -308,7 +342,8 @@ pub async fn pending(db: &SqlitePool) -> Result<bool, sqlx::Error> {
 /// Sends the pushes due by `now`, except for sessions already written about or deleted.
 /// Each is marked sent first, so it goes out at most once and the service worker can
 /// fetch it at once. If a temporary failure kept it from every device, it is unmarked,
-/// and a later call tries again until it is `STALE`. Returns whether any device got a push.
+/// and a later call tries again until it is `STALE`. If no device can get it at all, it is
+/// forgotten, so a later Leave can schedule another. Returns whether any device got a push.
 pub async fn send_due(
     db: &SqlitePool,
     pusher: &Pusher,
@@ -338,12 +373,14 @@ pub async fn send_due(
     // One push covers them all: the service worker shows the latest.
     let Delivery { sent, total, retry } = pusher.send_all(db, retries).await?;
     tracing::info!(sent, total, retry, "session push");
-    if sent == 0 && retry > 0 {
+    if sent == 0 {
+        let undo = if retry > 0 {
+            "UPDATE push_notices SET sent_at = NULL WHERE session_id = ?"
+        } else {
+            "DELETE FROM push_notices WHERE session_id = ?"
+        };
         for session_id in &due {
-            sqlx::query("UPDATE push_notices SET sent_at = NULL WHERE session_id = ?")
-                .bind(session_id)
-                .execute(db)
-                .await?;
+            sqlx::query(undo).bind(session_id).execute(db).await?;
         }
     }
     Ok(sent > 0)

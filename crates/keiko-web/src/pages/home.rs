@@ -5,10 +5,12 @@ use std::collections::{HashMap, HashSet};
 use keiko_core::EntryKind;
 use keiko_core::sync::{DojoRow, EntryRow, EventRow, HOME_DOJO_ID, SessionRow};
 use leptos::prelude::*;
+use leptos::task::spawn_local;
 
 use crate::components::progress::ProgressCard;
 use crate::components::term::{Term, session_type_key};
 use crate::dates;
+use crate::push;
 use crate::store::use_store;
 
 /// How many recent sessions to list.
@@ -63,6 +65,12 @@ pub fn Home() -> impl IntoView {
             .map(|e| (e.id, e.name))
             .collect::<HashMap<String, String>>()
     });
+    let no_reminder = RwSignal::new(false);
+    spawn_local(async move { no_reminder.set(push::missing().await) });
+    let dismiss = move |_| {
+        push::dismiss();
+        no_reminder.set(false);
+    };
     view! {
         <header class="band">
             <h1 class="visually-hidden">"Home"</h1>
@@ -72,6 +80,13 @@ pub fn Home() -> impl IntoView {
         {move || intention.get().map(|i| view! {
             <section class="intention"><h2>"Next time"</h2><p>{i}</p></section>
         })}
+        <Show when=move || no_reminder.get()>
+            <p class="warn">
+                "Reminders after class are off here. "
+                <a href="/app/settings/notifications">"Turn on"</a> " "
+                <button type="button" class="link" on:click=dismiss>"No thanks"</button>
+            </p>
+        </Show>
         <p><a class="button" href="/app/log">"Log practice"</a></p>
         <h2 class="visually-hidden">"Recent"</h2>
         <Show when=move || store.ready() && recent.with(Vec::is_empty)>

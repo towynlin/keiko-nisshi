@@ -14,25 +14,26 @@ use web_sys::{
 
 use crate::api;
 
-/// `localStorage` key, present while the user wants notifications on this device. Tells
-/// a subscription the browser dropped from one the user turned off.
+/// `localStorage` key: `1` while the user wants notifications on this device, `0` once
+/// they turned them off or dismissed the hint on Home. Tells a subscription the browser
+/// dropped from one the user turned off.
 const WANTED: &str = "keiko-push-wanted";
 
 fn storage() -> Option<web_sys::Storage> {
     web_sys::window()?.local_storage().ok().flatten()
 }
 
+fn stored() -> Option<String> {
+    storage()?.get_item(WANTED).ok().flatten()
+}
+
 fn wanted() -> bool {
-    storage().is_some_and(|s| matches!(s.get_item(WANTED), Ok(Some(_))))
+    stored().as_deref() == Some("1")
 }
 
 fn set_wanted(on: bool) {
     if let Some(s) = storage() {
-        let _ = if on {
-            s.set_item(WANTED, "1")
-        } else {
-            s.remove_item(WANTED)
-        };
+        let _ = s.set_item(WANTED, if on { "1" } else { "0" });
     }
 }
 
@@ -104,6 +105,25 @@ fn made_with(sub: &PushSubscription, key: &str) -> bool {
     key.chars()
         .map(u32::from)
         .eq(bytes.into_iter().map(u32::from))
+}
+
+/// Whether Home should say that no reminder comes here: this device isn't subscribed, or
+/// can't be, and the user didn't choose that.
+pub async fn missing() -> bool {
+    if stored().as_deref() == Some("0") {
+        return false;
+    }
+    if !supported() {
+        return true;
+    }
+    // Resubscribes if it can; offline, only the local answer counts.
+    let _ = refresh().await;
+    matches!(current().await, Ok(None))
+}
+
+/// The user doesn't want reminders here.
+pub fn dismiss() {
+    set_wanted(false);
 }
 
 thread_local! {

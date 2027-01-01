@@ -1,5 +1,8 @@
 # Directory Update Log
 
+## 2027-01-01
+* **Update**: [ADR 0005](adr/0005-web-push.md): Leave's response, the log and Home say when no reminder is coming because no device is subscribed (issue #66).
+
 ## 2026-12-30
 * **Creation**: Added [ADR 0006](adr/0006-visual-design.md): the Aizome visual design, progress as sashiko stitches, and self-hosted fonts.
 * **Update**: [Deploy playbook](playbooks/deploy-fly.md): `scripts/fetch-db-copy.sh` downloads a copy of the database, named by UTC time.

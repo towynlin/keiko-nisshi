@@ -95,6 +95,7 @@ async fn leave_pushes_once_after_the_delay() {
     device(&s, 201).await;
     checkin(&s, "arrive").await;
     let left = checkin(&s, "leave").await;
+    assert_eq!(left["message"], "Reminder to write in 30 minutes.");
     assert!(pending(&s.db).await.unwrap());
 
     send_due(&s.db, &s.pusher, after(DELAY.as_mins() - 1), &[])
@@ -110,7 +111,8 @@ async fn leave_pushes_once_after_the_delay() {
         .unwrap();
     assert!(!pending(&s.db).await.unwrap());
     // A late repeat Leave doesn't push again.
-    checkin(&s, "leave").await;
+    let again = checkin(&s, "leave").await;
+    assert_eq!(again["message"], "You already got a reminder to write.");
     send_due(&s.db, &s.pusher, after(DELAY.as_mins() * 2 + 2), &[])
         .await
         .unwrap();
@@ -155,7 +157,11 @@ async fn no_push_if_back_written_stale_or_unsubscribed() {
     let (s, log) = server().await;
     let due = || after(DELAY.as_mins() + 1);
 
-    checkin(&s, "leave").await;
+    let left = checkin(&s, "leave").await;
+    assert_eq!(
+        left["message"],
+        "No reminder: turn on Notifications in the app."
+    );
     assert!(!pending(&s.db).await.unwrap(), "no device");
 
     device(&s, 201).await;
@@ -180,6 +186,9 @@ async fn no_push_if_back_written_stale_or_unsubscribed() {
     assert_eq!(status, 200);
     send_due(&s.db, &s.pusher, due(), &[]).await.unwrap();
     assert!(!pending(&s.db).await.unwrap(), "already written");
+    let again = checkin(&s, "leave").await;
+    assert_eq!(again["message"], "Already written, so no reminder.");
+    assert!(!pending(&s.db).await.unwrap());
 
     assert!(log.lock().unwrap().is_empty());
 }
@@ -211,6 +220,12 @@ async fn permanent_failure_is_not_retried() {
     let due = after(DELAY.as_mins() + 1);
     assert!(!send_due(&s.db, &s.pusher, due, &[]).await.unwrap());
     assert!(!pending(&s.db).await.unwrap());
+
+    // Nothing was delivered, so a repeat Leave schedules again.
+    device(&s, 201).await;
+    let again = checkin(&s, "leave").await;
+    assert_eq!(again["message"], "Reminder to write in 30 minutes.");
+    assert!(send_due(&s.db, &s.pusher, due, &[]).await.unwrap());
 }
 
 #[tokio::test]
