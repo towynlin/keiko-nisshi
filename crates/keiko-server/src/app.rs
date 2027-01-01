@@ -267,6 +267,7 @@ async fn checkin(
             json["message"] = match reminder {
                 Reminder::Scheduled => "Reminder to write in 30 minutes.",
                 Reminder::AlreadySent => "You already got a reminder to write.",
+                Reminder::AlreadyWritten => "Already written, so no reminder.",
                 Reminder::NoDevice => "No reminder: turn on Notifications in the app.",
             }
             .into();

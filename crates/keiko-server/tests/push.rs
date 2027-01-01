@@ -186,6 +186,9 @@ async fn no_push_if_back_written_stale_or_unsubscribed() {
     assert_eq!(status, 200);
     send_due(&s.db, &s.pusher, due(), &[]).await.unwrap();
     assert!(!pending(&s.db).await.unwrap(), "already written");
+    let again = checkin(&s, "leave").await;
+    assert_eq!(again["message"], "Already written, so no reminder.");
+    assert!(!pending(&s.db).await.unwrap());
 
     assert!(log.lock().unwrap().is_empty());
 }
@@ -217,6 +220,12 @@ async fn permanent_failure_is_not_retried() {
     let due = after(DELAY.as_mins() + 1);
     assert!(!send_due(&s.db, &s.pusher, due, &[]).await.unwrap());
     assert!(!pending(&s.db).await.unwrap());
+
+    // Nothing was delivered, so a repeat Leave schedules again.
+    device(&s, 201).await;
+    let again = checkin(&s, "leave").await;
+    assert_eq!(again["message"], "Reminder to write in 30 minutes.");
+    assert!(send_due(&s.db, &s.pusher, due, &[]).await.unwrap());
 }
 
 #[tokio::test]

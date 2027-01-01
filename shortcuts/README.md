@@ -27,7 +27,7 @@ That's all: 30 minutes later the server pushes a reminder to your phone, and tap
 
 **Updating an older Leave Shortcut** (made before v0.3.0): delete every action after **Get Contents of URL**, turn off **Notify When Run**, and turn on notifications, below. Otherwise you get up to three notifications that can't open the app, one of them an error.
 
-To check whether a reminder is coming, add **Get Dictionary Value** `message` → **Show Notification** for a while. It says "Reminder to write in 30 minutes." or "No reminder: turn on Notifications in the app." Tapping it can't open the app either.
+To check whether a reminder is coming, add **Get Dictionary Value** `message` → **Show Notification** for a while. It says "Reminder to write in 30 minutes." or "No reminder: turn on Notifications in the app." It counts any subscribed device, not only this phone. Tapping it can't open the app either.
 
 ## Notifications
 
