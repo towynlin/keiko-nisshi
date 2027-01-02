@@ -522,6 +522,44 @@ kana = "たんとう"
 romaji = "tantō"
 english = "Knife (wooden, for training)"
 
+# Sword stances (kamae)
+
+[[term]]
+key = "chudan"
+kanji = "中段"
+kana = "ちゅうだん"
+romaji = "chūdan"
+english = "Middle level; sword pointed at partner's throat or eyes"
+
+[[term]]
+key = "jodan"
+kanji = "上段"
+kana = "じょうだん"
+romaji = "jōdan"
+english = "Upper level; sword raised overhead"
+
+[[term]]
+key = "gedan"
+kanji = "下段"
+kana = "げだん"
+romaji = "gedan"
+english = "Lower level; sword tip lowered"
+
+[[term]]
+key = "hasso"
+kanji = "八相"
+kana = "はっそう"
+romaji = "hassō"
+english = "Sword held upright beside the head"
+notes = "also written 八双"
+
+[[term]]
+key = "wakigamae"
+kanji = "脇構え"
+kana = "わきがまえ"
+romaji = "wakigamae"
+english = "Side stance; blade held back, hidden behind the body"
+
 # Principles and movement
 
 [[term]]
@@ -544,6 +582,13 @@ kanji = "技"
 kana = "わざ"
 romaji = "waza"
 english = "Technique"
+
+[[term]]
+key = "taijutsu"
+kanji = "体術"
+kana = "たいじゅつ"
+romaji = "taijutsu"
+english = "Empty-hand techniques, as distinct from weapons work"
 
 [[term]]
 key = "kamae"
@@ -892,6 +937,13 @@ kana = "うできめなげ"
 romaji = "udekimenage"
 english = "Arm-lock throw"
 notes = "kanji also written 腕決め投げ"
+
+[[term]]
+key = "hijinage"
+kanji = "肘投げ"
+kana = "ひじなげ"
+romaji = "hijinage"
+english = "Elbow throw"
 
 [[term]]
 key = "sumiotoshi"
