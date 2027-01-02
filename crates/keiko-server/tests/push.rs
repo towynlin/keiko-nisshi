@@ -220,7 +220,15 @@ async fn leave_pushes_once_after_the_delay() {
 
     let (status, notice) = api(&s, "GET", "/api/push/notice", &c, "").await;
     assert_eq!(status, 200);
-    assert_eq!(notice["notice"], json!({"session_id": left["session_id"]}));
+    // The test clock sent it in the future, so it counts as recent.
+    let waiting = json!({"session_id": left["session_id"], "waiting": true});
+    assert_eq!(notice["notice"], waiting);
+
+    let sid = left["session_id"].as_str().unwrap();
+    let path = format!("/api/sessions/{sid}/write");
+    api(&s, "POST", &path, &c, r#"{"reflection":"done"}"#).await;
+    let (_, notice) = api(&s, "GET", "/api/push/notice", &c, "").await;
+    assert_eq!(notice["notice"]["waiting"], false, "written");
 }
 
 #[tokio::test]

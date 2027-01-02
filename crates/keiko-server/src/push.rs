@@ -9,7 +9,8 @@
 //! - `POST /api/push/subscribe` (cookie): `{"endpoint", "keys": {"p256dh", "auth"}}`.
 //! - `POST /api/push/unsubscribe` (cookie): `{"endpoint"}`.
 //! - `POST /api/push/test` (cookie): push to every device now.
-//! - `GET /api/push/notice` (cookie): the session of the latest reminder.
+//! - `GET /api/push/notice` (cookie): the session of the latest reminder, and whether
+//!   it's still waiting to be written.
 
 use std::io;
 use std::sync::{Arc, Mutex};
@@ -47,6 +48,8 @@ pub const DELAY: SignedDuration = SignedDuration::from_mins(30);
 const STALE: SignedDuration = SignedDuration::from_hours(6);
 /// How long the push service keeps a push for an unreachable phone, in seconds.
 const TTL_SECS: &str = "43200";
+/// How long after a reminder the app still opens on its session.
+const WAITING: SignedDuration = SignedDuration::from_hours(12);
 /// VAPID token lifetime (RFC 8292 allows 24 h), and when to sign a new one.
 const JWT_LIFETIME: SignedDuration = SignedDuration::from_hours(12);
 const JWT_REUSE: SignedDuration = SignedDuration::from_hours(6);
@@ -570,18 +573,25 @@ async fn test(_: ApiUser, State(state): State<AppState>) -> Response {
     }
 }
 
-/// `{"ok": true, "notice": {"session_id"} | null}`: the latest reminder sent.
+/// `{"ok": true, "notice": {"session_id", "waiting"} | null}`: the latest reminder sent.
+/// It's `waiting` while recent and unwritten, and then the app opens on it.
 async fn notice(_: ApiUser, State(state): State<AppState>) -> Response {
-    let row: Result<Option<String>, _> = sqlx::query_scalar(
-        "SELECT n.session_id FROM push_notices n \
+    let row: Result<Option<(String, bool)>, _> = sqlx::query_as(
+        "SELECT n.session_id, n.sent_at > ?1 AND NOT EXISTS (SELECT 1 FROM entries e \
+             WHERE e.session_id = n.session_id AND e.kind = 'reflection' AND NOT e.deleted) \
+         FROM push_notices n \
          JOIN sessions s ON s.id = n.session_id AND NOT s.deleted \
          WHERE n.sent_at IS NOT NULL ORDER BY n.sent_at DESC, n.due_at DESC LIMIT 1",
     )
+    .bind(rfc3339(Timestamp::now() - WAITING))
     .fetch_optional(&state.db)
     .await;
     match row {
         Ok(row) => {
-            let notice = row.map(|session_id| serde_json::json!({ "session_id": session_id }));
+            tracing::info!(waiting = row.as_ref().map(|r| r.1), "push notice");
+            let notice = row.map(
+                |(session_id, waiting)| serde_json::json!({ "session_id": session_id, "waiting": waiting }),
+            );
             Json(serde_json::json!({ "ok": true, "notice": notice })).into_response()
         }
         Err(e) => internal_error(e),

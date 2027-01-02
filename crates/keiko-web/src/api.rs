@@ -265,19 +265,22 @@ pub async fn push_unsubscribe(endpoint: &str) -> Result<(), String> {
         .map(drop)
 }
 
-/// `GET /api/push/notice`: the session of the latest reminder.
-pub async fn push_notice() -> Result<Option<String>, String> {
+/// `GET /api/push/notice`: the latest reminder's session.
+#[derive(Deserialize)]
+pub struct Notice {
+    pub session_id: String,
+    /// Recent and not written about yet.
+    pub waiting: bool,
+}
+
+pub async fn push_notice() -> Result<Option<Notice>, String> {
     #[derive(Deserialize)]
     struct Body {
         notice: Option<Notice>,
     }
-    #[derive(Deserialize)]
-    struct Notice {
-        session_id: String,
-    }
     push_response::<Body>(Request::get("/api/push/notice").build())
         .await
-        .map(|b| b.notice.map(|n| n.session_id))
+        .map(|b| b.notice)
 }
 
 /// How many devices' push services accepted a test push.

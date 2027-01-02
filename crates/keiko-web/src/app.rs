@@ -36,6 +36,7 @@ pub fn App() -> impl IntoView {
                 </Routes>
             </main>
             <Nav/>
+            <pages::write::ResumeReminder/>
         </Router>
     }
 }
