@@ -17,7 +17,8 @@ use keiko_core::sync::{DojoRow, EntryRow, HOME_DOJO_ID, SessionRow};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use leptos_router::NavigateOptions;
-use leptos_router::hooks::{use_navigate, use_params_map, use_query_map};
+use leptos_router::hooks::{use_location, use_navigate, use_params_map, use_query_map};
+use web_sys::VisibilityState;
 
 use crate::api::{self, WriteError};
 use crate::store::{Store, SyncState, use_store};
@@ -55,7 +56,9 @@ pub fn Write() -> impl IntoView {
 pub fn Latest() -> impl IntoView {
     let navigate = use_navigate();
     spawn_local(async move {
-        if let Ok(Some(id)) = api::push_notice().await {
+        if let Ok(Some(notice)) = api::push_notice().await {
+            let id = notice.session_id;
+            mark_opened(&id);
             let options = NavigateOptions {
                 replace: true,
                 ..Default::default()
@@ -67,6 +70,61 @@ pub fn Latest() -> impl IntoView {
         }
     });
     view! { <Message><p class="meta">"Loading…"</p></Message> }
+}
+
+/// `localStorage` key: the session of the last reminder this device opened on.
+const OPENED: &str = "keiko-reminder-opened";
+
+/// Pages with nothing typed to lose.
+const LEAVABLE: [&str; 4] = [
+    "/app",
+    "/app/",
+    "/app/glossary",
+    "/app/settings/notifications",
+];
+
+fn storage() -> Option<web_sys::Storage> {
+    window().local_storage().ok().flatten()
+}
+
+fn mark_opened(session_id: &str) {
+    if let Some(s) = storage() {
+        let _ = s.set_item(OPENED, session_id);
+    }
+}
+
+fn opened(session_id: &str) -> bool {
+    storage()
+        .and_then(|s| s.get_item(OPENED).ok().flatten())
+        .is_some_and(|o| o == session_id)
+}
+
+/// A tap doesn't always follow the reminder's link: iOS may only bring the running app to
+/// the front. So when the app opens or comes back while a reminder is waiting, go to its
+/// session, once. Renders nothing; put it inside the router.
+#[component]
+pub fn ResumeReminder() -> impl IntoView {
+    let path = use_location().pathname;
+    let navigate = use_navigate();
+    let resume = move || {
+        let leavable = move || path.with_untracked(|p| LEAVABLE.contains(&p.as_str()));
+        if document().visibility_state() != VisibilityState::Visible || !leavable() {
+            return;
+        }
+        let navigate = navigate.clone();
+        spawn_local(async move {
+            let Ok(Some(notice)) = api::push_notice().await else {
+                return;
+            };
+            if notice.waiting && !opened(&notice.session_id) && leavable() {
+                mark_opened(&notice.session_id);
+                navigate(&format!("/write/{}", notice.session_id), Default::default());
+            }
+        });
+    };
+    resume();
+    let listener = window_event_listener_untyped("visibilitychange", move |_| resume());
+    on_cleanup(move || listener.remove());
 }
 
 #[component]

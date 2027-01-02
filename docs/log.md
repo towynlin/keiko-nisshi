@@ -1,5 +1,8 @@
 # Directory Update Log
 
+## 2027-01-02
+* **Update**: [ADR 0005](adr/0005-web-push.md): the app opens on a waiting reminder's session even if the tap doesn't follow the link (issue #66).
+
 ## 2027-01-01
 * **Update**: [ADR 0005](adr/0005-web-push.md): reminders are Declarative Web Push with fixed text and a badge, so iOS shows them without running the service worker. [DESIGN §5, §8](DESIGN.md#5-triggers) updated (issue #66).
 * **Update**: [ADR 0005](adr/0005-web-push.md): Leave's response, the log and Home say when no reminder is coming because no device is subscribed (issue #66).
